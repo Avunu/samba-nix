@@ -46,7 +46,7 @@ class _Parser(argparse.ArgumentParser):
 def build_parser() -> argparse.ArgumentParser:
     parser = _Parser(
         prog=PROG,
-        description="Make a running Samba AD DC match the declared nixos-samba-dc directory.",
+        description="Make a running Samba AD DC match the declared samba-nix directory.",
     )
     parser.add_argument(
         "--config",

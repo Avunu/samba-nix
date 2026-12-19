@@ -1,7 +1,7 @@
 # gitleaks' configuration, read by the `secret-scan` flake check (gitleaks dir over the tree) and
 # by the gitleaks prek hook, which finds this file in the working directory. The rules are
 # gitleaks' own; the entries below only make exceptions to them.
-title = "nixos-samba-dc"
+title = "samba-nix"
 
 [extend]
 useDefault = true

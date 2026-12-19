@@ -198,7 +198,7 @@ let
   # Provisioning and configuration, in Python, on Samba's bindings. The script is written
   # to the store as samba-dc-admin.py.
   adminScript = pkgs.writeText "samba-dc-admin.py" ''
-    """nixos-samba-dc: the DC's admin steps, run by systemd.
+    """samba-nix: the DC's admin steps, run by systemd.
 
         samba-dc-admin.py provision CONFIG   once: create the domain
         samba-dc-admin.py configure CONFIG   on every start: policy, OU, bind account, reset right,
@@ -235,7 +235,7 @@ let
     from samba.provision import provision
     from samba.samdb import SamDB
 
-    log = logging.getLogger("nixos-samba-dc")
+    log = logging.getLogger("samba-nix")
 
     # User-Force-Change-Password, the reset right, on user objects only.
     RESET_RIGHT = "00299570-246d-11d0-a768-00aa006e0529"
@@ -266,7 +266,7 @@ let
         with open(path, encoding="utf-8") as handle:
             value = handle.read().rstrip("\r\n")
         if not value:
-            raise SystemExit(f"nixos-samba-dc: the secret file {path} is empty")
+            raise SystemExit(f"samba-nix: the secret file {path} is empty")
         return value
 
 
@@ -278,7 +278,7 @@ let
         )
         if proc.returncode != 0:
             raise SystemExit(
-                f"nixos-samba-dc: samba-tool {' '.join(args[:3])} failed: {proc.stderr.strip()}"
+                f"samba-nix: samba-tool {' '.join(args[:3])} failed: {proc.stderr.strip()}"
             )
         return proc.stdout
 
@@ -304,7 +304,7 @@ let
                 except ldb.LdbError as exc:
                     last = exc
             time.sleep(1)
-        raise SystemExit(f"nixos-samba-dc: the DC is not serving on {path}: {last}")
+        raise SystemExit(f"samba-nix: the DC is not serving on {path}: {last}")
 
 
     def provision_domain(cfg):
@@ -422,7 +422,7 @@ let
         ]
         if others:
             raise SystemExit(
-                f"nixos-samba-dc: the SPN {spn} is already held by {', '.join(others)}, not {name}"
+                f"samba-nix: the SPN {spn} is already held by {', '.join(others)}, not {name}"
             )
         dn, _ = find_account(db, name)
         if dn is None:
@@ -489,7 +489,7 @@ let
         scope = cfg["resetScopeDn"]
         dn, sid = find_account(db, cfg["bindAccount"])
         if sid is None:
-            raise SystemExit(f"nixos-samba-dc: the bind account {cfg['bindAccount']} is missing")
+            raise SystemExit(f"samba-nix: the bind account {cfg['bindAccount']} is missing")
         listing = samba_tool(cfg, "dsacl", "get", f"--objectdn={scope}")
         ace = r"\(OA;[^;)]*;CR;" + RESET_RIGHT + r";[^;)]*;" + re.escape(sid) + r"\)"
         if re.search(ace, listing, re.IGNORECASE):
@@ -517,7 +517,7 @@ let
         for group in cfg["joinGroups"]:
             dn, sid = find_account(db, group)
             if sid is None:
-                raise SystemExit(f"nixos-samba-dc: the join group {group} is missing")
+                raise SystemExit(f"samba-nix: the join group {group} is missing")
             ace = r"\(OA;[^;)]*;[A-Z]*CC[A-Z]*;" + COMPUTER_CLASS + r";[^;)]*;" + re.escape(sid) + r"\)"
             if re.search(ace, listing, re.IGNORECASE):
                 log.info("%s may already create computers in %s", dn, container)
@@ -549,7 +549,7 @@ let
         if len(argv) != 3 or argv[1] not in ("provision", "configure", "join-right"):
             print("usage: samba-dc-admin.py provision|configure|join-right CONFIG", file=sys.stderr)
             return 2
-        logging.basicConfig(level=logging.INFO, format="nixos-samba-dc: %(message)s")
+        logging.basicConfig(level=logging.INFO, format="samba-nix: %(message)s")
         cfg = load_config(argv[2])
         if argv[1] == "provision":
             return provision_domain(cfg)
@@ -574,27 +574,27 @@ let
       dir="$1"
       for file in cert.pem key.pem ca.pem; do
         if [ ! -s "$dir/$file" ]; then
-          echo "nixos-samba-dc: $dir/$file is missing; the DC needs cert.pem, key.pem and ca.pem" >&2
+          echo "samba-nix: $dir/$file is missing; the DC needs cert.pem, key.pem and ca.pem" >&2
           exit 1
         fi
       done
       mode=$(stat -c '%a %U' "$dir/key.pem")
       if [ "$mode" != "600 root" ]; then
-        echo "nixos-samba-dc: $dir/key.pem must be mode 0600 owned by root, found $mode" >&2
+        echo "samba-nix: $dir/key.pem must be mode 0600 owned by root, found $mode" >&2
         exit 1
       fi
       # A key from one renewal and a certificate from another passes the checks above, and
       # the DC then refuses to start. Compare the public keys; print nothing secret.
       if ! cert_pub=$(openssl x509 -in "$dir/cert.pem" -noout -pubkey </dev/null 2>/dev/null); then
-        echo "nixos-samba-dc: $dir/cert.pem is not a certificate" >&2
+        echo "samba-nix: $dir/cert.pem is not a certificate" >&2
         exit 1
       fi
       if ! key_pub=$(openssl pkey -in "$dir/key.pem" -pubout </dev/null 2>/dev/null); then
-        echo "nixos-samba-dc: $dir/key.pem is not a private key" >&2
+        echo "samba-nix: $dir/key.pem is not a private key" >&2
         exit 1
       fi
       if [ "$cert_pub" != "$key_pub" ]; then
-        echo "nixos-samba-dc: $dir/key.pem does not match $dir/cert.pem" >&2
+        echo "samba-nix: $dir/key.pem does not match $dir/cert.pem" >&2
         exit 1
       fi
     '';
@@ -667,7 +667,7 @@ let
         fi
         sleep 1
       done
-      echo "nixos-samba-dc: ${ldapiPath} did not appear; the DC is not serving" >&2
+      echo "samba-nix: ${ldapiPath} did not appear; the DC is not serving" >&2
       exit 1
     '';
   };
@@ -820,6 +820,11 @@ in
     ];
 
     environment.etc."samba/smb.conf".source = smbConf;
+    environment.etc."samba-nix/admin.json".source = adminConfig;
+    environment.etc."samba-nix/reconcile.json".source = reconcileConfig;
+    # The same two files at the paths this module used before the repository was renamed (it was
+    # nixos-samba-dc). No unit reads /etc (they take the store paths), but operators' scripts and
+    # runbooks on deployed domain controllers may. Drop these two when nothing does.
     environment.etc."nixos-samba-dc/admin.json".source = adminConfig;
     environment.etc."nixos-samba-dc/reconcile.json".source = reconcileConfig;
     environment.systemPackages = [ cfg.package ];
@@ -854,7 +859,7 @@ in
     systemd.services = {
       samba-dc = {
         after = [ "samba-dc-provision.service" ] ++ acmeUnits;
-        description = "Samba Active Directory domain controller (nixos-samba-dc)";
+        description = "Samba Active Directory domain controller (samba-nix)";
         requires = [ "samba-dc-provision.service" ];
         serviceConfig = {
           Environment = [
@@ -881,7 +886,7 @@ in
       };
       samba-dc-configure = {
         after = [ "samba-dc.service" ];
-        description = "Apply the nixos-samba-dc password policy, OU, bind accounts, reset right and authentik keytab";
+        description = "Apply the samba-nix password policy, OU, bind accounts, reset right and authentik keytab";
         path = [ cfg.package ];
         serviceConfig = {
           Environment = adminEnv;
@@ -895,7 +900,7 @@ in
       };
       samba-dc-provision = {
         before = [ "samba-dc.service" ];
-        description = "Provision the nixos-samba-dc domain, once";
+        description = "Provision the samba-nix domain, once";
         path = [ cfg.package ];
         serviceConfig = {
           Environment = adminEnv;
@@ -910,7 +915,7 @@ in
     // lib.optionalAttrs cfg.reconcile.enable {
       samba-dc-reconcile = {
         after = [ "samba-dc-configure.service" ];
-        description = "Make the DC match the declared nixos-samba-dc directory";
+        description = "Make the DC match the declared samba-nix directory";
         requires = [ "samba-dc-configure.service" ];
         serviceConfig = {
           ExecStart = "${reconcileRun}/bin/samba-dc-reconcile-run";
@@ -1040,7 +1045,7 @@ in
     };
     enable = lib.mkOption {
       default = false;
-      description = "Run the nixos-samba-dc domain controller on this host.";
+      description = "Run the samba-nix domain controller on this host.";
       type = lib.types.bool;
     };
     firewall = {

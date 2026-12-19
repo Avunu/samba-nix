@@ -1,7 +1,7 @@
-# The commit rules devops-nix repositories share (devops-nix's committed.toml), checked by
+# The commit rules nix-devops repositories share (nix-devops's committed.toml), checked by
 # `committed` in this repository's pr-policy job (.github/workflows/pr-policy.yml). This
 # copy sits at the root, where committed reads it, and lib.checks.sharedConfig compares
-# it with devops-nix's copy (docs/conventions.md, Repository files).
+# it with nix-devops's copy (docs/conventions.md, Repository files).
 #
 # Conventional commits: `fix:` makes a patch release, `feat:` a minor one. pr-policy
 # refuses `!` and BREAKING CHANGE: a major release is a deliberate `Release-As: <N>.0.0`
@@ -22,8 +22,8 @@ allowed_types = [
   "deprecate",
 ]
 # A scope is optional; when there is one it names a part of the product. This is the
-# one list for devops-nix repositories: every scope devops-nix's copy has, and the ones
-# nixos-samba-dc's own commits use (authelia, client, reconcile, samba, server, tls). The check
+# one list for nix-devops repositories: every scope nix-devops's copy has, and the ones
+# samba-nix's own commits use (authelia, client, reconcile, samba, server, tls). The check
 # compares this list as a set, not whole. `deps` is Dependabot's and `main` is
 # release-please's (`chore(main): release X.Y.Z`). committed compares the text between the
 # parentheses whole, so a commit that names two areas (`fix(nixos,runtime): ...`) needs

@@ -11,7 +11,7 @@
 #   - testuser signs in at the console with the card's PIN, gets a home directory and a ticket;
 #   - through greetd, a greeter gets a secret PIN prompt, and the session it starts has a ticket;
 #   - a wrong PIN at the console is refused.
-# checks.nixosTest "client-join" gives the check vm-test-run-nixos-samba-dc-client-join.
+# checks.nixosTest "client-join" gives the check vm-test-run-samba-nix-client-join.
 { pkgs, checks }:
 let
   pair = import ./server-pair.nix { inherit pkgs; };

@@ -75,8 +75,8 @@ let
   # below would not show (for example nixpkgs' acceptTerms assertion for certificates).
   failedMessages = map (a: a.message) (lib.filter (a: !a.assertion) evaluated.assertions);
   rendered = {
-    adminConfig = evaluated.environment.etc."nixos-samba-dc/admin.json".source;
-    reconcileConfig = evaluated.environment.etc."nixos-samba-dc/reconcile.json".source;
+    adminConfig = evaluated.environment.etc."samba-nix/admin.json".source;
+    reconcileConfig = evaluated.environment.etc."samba-nix/reconcile.json".source;
     smbConf = evaluated.environment.etc."samba/smb.conf".source;
   };
 in

@@ -8,7 +8,7 @@
 #     maps auth.example.com to the realm; Chromium's policy allows Negotiate to it;
 #   - testuser's key and certificate, loaded into the token, give a ticket with the PIN alone;
 #   - a wrong PIN gives no ticket.
-# checks.nixosTest "client-smartcard" gives the check vm-test-run-nixos-samba-dc-client-smartcard.
+# checks.nixosTest "client-smartcard" gives the check vm-test-run-samba-nix-client-smartcard.
 { pkgs, checks }:
 let
   pair = import ./server-pair.nix { inherit pkgs; };

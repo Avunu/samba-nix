@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: Add nixos-samba-dc to a NixOS host, give it an address, secrets and a certificate, and bring up a domain controller.
+description: Add samba-nix to a NixOS host, give it an address, secrets and a certificate, and bring up a domain controller.
 order: 1
 tags: [quick-start, nixos, tls, secrets]
 updated: 2026-12-15
@@ -14,12 +14,12 @@ This page takes a NixOS host to a running domain controller. It assumes a Linux 
 ## 1. Add the flake
 
 ```nix
-inputs.nixos-samba-dc.url = "github:Avunu/nixos-samba-dc";
+inputs.samba-nix.url = "github:Avunu/samba-nix";
 ```
 
-Once nixos-samba-dc has a release, follow `github:Avunu/nixos-samba-dc/release` instead: that branch moves only when a release is tagged.
+Once samba-nix has a release, follow `github:Avunu/samba-nix/release` instead: that branch moves only when a release is tagged.
 
-The module builds Samba from the host's own nixpkgs, overridden to Samba 4.25.3 with the DC features. nixos-samba-dc's CI builds and tests it against `nixos-unstable`.
+The module builds Samba from the host's own nixpkgs, overridden to Samba 4.25.3 with the DC features. samba-nix's CI builds and tests it against `nixos-unstable`.
 
 ## 2. Give the host its address
 
@@ -41,7 +41,7 @@ The domain's `Administrator` password is read from a file when the domain is pro
 
 The DC will not start without `cert.pem` (the full chain), `key.pem` (mode `0600`, owned by root) and `ca.pem` in `<stateDir>/private/tls/`, and it checks that the key matches the certificate. Choose one:
 
-- **Let's Encrypt over Cloudflare DNS-01.** nixos-samba-dc requests the certificate before the DC's first start, and on renewal copies the files in and reloads them into the running DC without a restart. The name is published in Certificate Transparency logs.
+- **Let's Encrypt over Cloudflare DNS-01.** samba-nix requests the certificate before the DC's first start, and on renewal copies the files in and reloads them into the running DC without a restart. The name is published in Certificate Transparency logs.
 
   ```nix
   services.samba-dc.server.tls.acme = {
@@ -62,7 +62,7 @@ The DC will not start without `cert.pem` (the full chain), `key.pem` (mode `0600
 ```nix
 { config, inputs, ... }:
 {
-  imports = [ inputs.nixos-samba-dc.nixosModules.server ];
+  imports = [ inputs.samba-nix.nixosModules.server ];
 
   services.samba-dc.server = {
     enable = true;

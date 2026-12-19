@@ -1,11 +1,11 @@
-# nixos-samba-dc
+# samba-nix
 
-A Samba Active Directory domain controller, declared as NixOS modules: the domain, its TLS certificate, its password policy and its staff accounts and groups all live in your NixOS configuration. Built on [devops-nix](https://github.com/Avunu/devops-nix).
+A Samba Active Directory domain controller, declared as NixOS modules: the domain, its TLS certificate, its password policy and its staff accounts and groups all live in your NixOS configuration. Built on [nix-devops](https://github.com/Avunu/nix-devops).
 
-**Documentation:** [docs.avunu.net/nixos-samba-dc/](https://docs.avunu.net/nixos-samba-dc/). The same pages are in [`docs/`](docs/README.md), so they also read on GitHub.
+**Documentation:** [docs.avunu.net/samba-nix/](https://docs.avunu.net/samba-nix/). The same pages are in [`docs/`](docs/README.md), so they also read on GitHub.
 
 > [!IMPORTANT]
-> nixos-samba-dc has no release yet. The domain controller (`nixosModules.server`) works and is tested in NixOS VMs. The client module covers Kerberos with a smart card and the browser; it does not join a machine to the domain.
+> samba-nix has no release yet. The domain controller (`nixosModules.server`) works and is tested in NixOS VMs. The client module covers Kerberos with a smart card and the browser; it does not join a machine to the domain.
 
 ## What it provides
 
@@ -21,10 +21,10 @@ A Samba Active Directory domain controller, declared as NixOS modules: the domai
 
 ```nix
 # flake inputs
-nixos-samba-dc.url = "github:Avunu/nixos-samba-dc";
+samba-nix.url = "github:Avunu/samba-nix";
 
 # the DC host's configuration; secrets are files outside the Nix store
-imports = [ inputs.nixos-samba-dc.nixosModules.server ];
+imports = [ inputs.samba-nix.nixosModules.server ];
 services.samba-dc.server = {
   enable = true;
   domain = {
@@ -54,7 +54,7 @@ The DC also needs a certificate before it starts. See [Getting started](docs/get
 | sign in with YubiKeys, on machines and on the web | [Smart cards and web sign-in](docs/sign-in.md) |
 | renew certificates, tune the policy or move the state | [Operations](docs/operations.md) |
 | look up an option | [Options](docs/options.md) |
-| work on nixos-samba-dc itself | [Repository layout](docs/layout.md) |
+| work on samba-nix itself | [Repository layout](docs/layout.md) |
 
 ## Development
 

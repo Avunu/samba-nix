@@ -1,3 +1,5 @@
 nixos-samba-dc/admin.json
 nixos-samba-dc/reconcile.json
+samba-nix/admin.json
+samba-nix/reconcile.json
 samba/smb.conf

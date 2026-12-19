@@ -5,7 +5,7 @@
   "include-component-in-tag": false,
   "packages": {
     ".": {
-      "package-name": "nixos-samba-dc",
+      "package-name": "samba-nix",
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
         {

@@ -1,4 +1,4 @@
-# nixos-samba-dc's own development shell: flake.nix's devShells.default, built with
+# samba-nix's own development shell: flake.nix's devShells.default, built with
 # inputs.devenv.lib.mkShell { inherit inputs pkgs; modules = [ ./modules/devenv.nix ]; }.
 # It is the shell a contributor enters. The consumer modules are server.nix and
 # client.nix, beside this file.
@@ -30,7 +30,7 @@ in
     let
       pwd = builtins.getEnv "PWD";
     in
-    if pwd != "" then pwd else "/nonexistent/nixos-samba-dc";
+    if pwd != "" then pwd else "/nonexistent/samba-nix";
 
   enterShell = ''
     # The commit hook for .pre-commit-config.yaml. Idempotent. A failure (say a
