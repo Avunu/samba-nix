@@ -1,5 +1,5 @@
 # Ruff's defaults, with one floor. The reconciler (py/samba_dc) must load on every
-# interpreter the Samba build and the devops-nix products can name. Samba's own Python is 3.14,
+# interpreter the Samba build and the nix-devops products can name. Samba's own Python is 3.14,
 # but this code stays py311-compatible, so nothing newer than 3.11 may be used: no PEP 695
 # syntax, itertools.batched or typing.override. Raising the floor is a decision recorded in
 # the pull request that makes it.

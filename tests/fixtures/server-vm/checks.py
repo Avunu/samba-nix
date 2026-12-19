@@ -1,4 +1,4 @@
-"""nixos-samba-dc server VM checks. Runs in the NixOS test VM as real root.
+"""samba-nix server VM checks. Runs in the NixOS test VM as real root.
 
 These checks run against the module: the configure step, provisioning, the stand-ins and
 the systemd units. Each check prints one RESULT line, and a failed check does not stop the

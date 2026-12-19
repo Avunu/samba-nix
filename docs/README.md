@@ -1,5 +1,5 @@
 ---
-title: nixos-samba-dc documentation
+title: samba-nix documentation
 description: A Samba Active Directory domain controller declared as NixOS modules, with its accounts, groups, policy and certificate in your configuration.
 nav_title: Overview
 order: 0
@@ -7,10 +7,10 @@ tags: [samba, active-directory, nixos, overview]
 updated: 2026-12-16
 ---
 
-nixos-samba-dc runs a Samba Active Directory domain controller (DC) on NixOS. The domain, its TLS certificate, its password policy and its staff accounts and groups are declared in the NixOS configuration, and systemd units make the running DC match them. It is built on [devops-nix](https://github.com/Avunu/devops-nix), like [frappe-nix](https://docs.avunu.net/frappe-nix/) and [odoo-nix](https://docs.avunu.net/odoo-nix/).
+samba-nix runs a Samba Active Directory domain controller (DC) on NixOS. The domain, its TLS certificate, its password policy and its staff accounts and groups are declared in the NixOS configuration, and systemd units make the running DC match them. It is built on [nix-devops](https://github.com/Avunu/nix-devops), like [frappe-nix](https://docs.avunu.net/frappe-nix/) and [odoo-nix](https://docs.avunu.net/odoo-nix/).
 
 > [!IMPORTANT]
-> nixos-samba-dc has no release yet. The domain controller works and is tested in NixOS VMs. `nixosModules.client` covers Kerberos with a smart card, the browser, and joining a machine to the domain with SSSD and card sign-in at the console.
+> samba-nix has no release yet. The domain controller works and is tested in NixOS VMs. `nixosModules.client` covers Kerberos with a smart card, the browser, and joining a machine to the domain with SSSD and card sign-in at the console.
 
 ## What runs
 
@@ -30,4 +30,4 @@ Nothing in the module names a node: the host supplies the address (`hostIp`), th
 - [Smart cards and web sign-in](sign-in.md): PKINIT, the smart-card client, and authentik with Kerberos and passkeys.
 - [Operations](operations.md): certificates, the password policy, the reset right, the state directory and troubleshooting.
 - [Options](options.md): every `services.samba-dc.server` option.
-- [Repository layout](layout.md): for work on nixos-samba-dc itself.
+- [Repository layout](layout.md): for work on samba-nix itself.

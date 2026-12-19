@@ -5,12 +5,12 @@ name: check
 # `pr-policy` (pr-policy.yml), these are what you mark required on `main`: auto-merge
 # (Dependabot pull requests) is only as safe as what runs here.
 #
-#   flake covers   devops-nix's nix-lint, shared-config and conventions checks, the workflow
+#   flake covers   nix-devops's nix-lint, shared-config and conventions checks, the workflow
 #                  lint (actionlint and zizmor over .github), ty, the Python tests, and the
 #                  NixOS VM tests (Linux only)
 #
 # A failed `flake` uploads the failed derivations and the end of their logs, and `report`
-# comments them on the pull request (devops-nix's nix-failures and check-report actions). A
+# comments them on the pull request (nix-devops's nix-failures and check-report actions). A
 # passing run only edits an earlier comment.
 #
 # There is no schedule: the nix inputs move only when flake.lock changes, and Dependabot's
@@ -101,7 +101,7 @@ jobs:
         run: nix flake check -L 2>&1 | tee "$RUNNER_TEMP/nix.log"
 
       - if: failure()
-        uses: Avunu/devops-nix/.github/actions/nix-failures@b663e66a5c23d52f2c244b29c05999d6b5a7a060 # v1.11.0
+        uses: Avunu/nix-devops/.github/actions/nix-failures@b663e66a5c23d52f2c244b29c05999d6b5a7a060 # v1.11.0
         with:
           log: ${{ runner.temp }}/nix.log
           title: flake
@@ -127,6 +127,6 @@ jobs:
     permissions:
       pull-requests: write # the comment
     steps:
-      - uses: Avunu/devops-nix/.github/actions/check-report@b663e66a5c23d52f2c244b29c05999d6b5a7a060 # v1.11.0
+      - uses: Avunu/nix-devops/.github/actions/check-report@b663e66a5c23d52f2c244b29c05999d6b5a7a060 # v1.11.0
         with:
           needs: ${{ toJSON(needs) }}

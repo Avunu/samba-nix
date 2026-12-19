@@ -143,8 +143,11 @@ let
         flow_authentication: !KeyOf flow
   '';
 
-  blueprint = pkgs.writeText "nixos-samba-dc.yaml" ''
-    # Written by nixos-samba-dc (modules/authentik.nix). Edits in authentik are overwritten.
+  # The names authentik stores (the blueprint's name and directory, and the names its entries match
+  # on) keep the old repository name, nixos-samba-dc: a new name would add second copies beside the
+  # objects on a running authentik, and a second OIDC provider with the same client_id fails.
+  blueprint = pkgs.writeText "samba-nix.yaml" ''
+    # Written by samba-nix (modules/authentik.nix). Edits in authentik are overwritten.
     version: 1
     metadata:
       name: nixos-samba-dc - Samba AD sign-in
@@ -383,7 +386,7 @@ let
   '';
 
   # authentik reads one blueprint directory. Its own blueprints stay, and this one is added.
-  blueprints = pkgs.runCommand "authentik-blueprints-nixos-samba-dc" { } ''
+  blueprints = pkgs.runCommand "authentik-blueprints-samba-nix" { } ''
     cp -rL --no-preserve=mode ${config.services.authentik.authentikComponents.staticWorkdirDeps}/blueprints $out
     mkdir -p $out/nixos-samba-dc
     cp ${blueprint} $out/nixos-samba-dc/samba-dc.yaml

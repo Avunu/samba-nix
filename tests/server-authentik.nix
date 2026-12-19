@@ -17,7 +17,7 @@
 #   - with no ticket, SPNEGO answers 401; with the Administrator's ticket (no such authentik user,
 #     and no enrollment flow), no session is made.
 # Passkey sign-in needs a browser and an authenticator, and is not run here.
-# checks.nixosTest "server-authentik" gives the check vm-test-run-nixos-samba-dc-server-authentik.
+# checks.nixosTest "server-authentik" gives the check vm-test-run-samba-nix-server-authentik.
 {
   authentik-nix,
   checks,

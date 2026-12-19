@@ -91,9 +91,12 @@ let
   # Only the files this module owns: the rest of /etc comes from nixpkgs.
   etcNames = pkgs.writeText "etc-names.txt" (
     lib.concatStringsSep "\n" (
-      lib.filter (name: lib.hasPrefix "samba/" name || lib.hasPrefix "nixos-samba-dc/" name) (
-        builtins.attrNames evaluated.environment.etc
-      )
+      lib.filter (
+        name:
+        lib.hasPrefix "samba/" name
+        || lib.hasPrefix "samba-nix/" name
+        || lib.hasPrefix "nixos-samba-dc/" name
+      ) (builtins.attrNames evaluated.environment.etc)
     )
     + "\n"
   );
@@ -101,8 +104,8 @@ let
   rendered = pkgs.runCommand "pkinit-off-rendered" { } ''
     mkdir -p $out
     cp ${evaluated.environment.etc."samba/smb.conf".source} $out/smb.conf
-    cp ${evaluated.environment.etc."nixos-samba-dc/reconcile.json".source} $out/samba-dc-reconcile.json
-    cp ${evaluated.environment.etc."nixos-samba-dc/admin.json".source} $out/samba-dc-admin.json
+    cp ${evaluated.environment.etc."samba-nix/reconcile.json".source} $out/samba-dc-reconcile.json
+    cp ${evaluated.environment.etc."samba-nix/admin.json".source} $out/samba-dc-admin.json
     cp ${unitJson} $out/unit.json
     cp ${firewallJson} $out/firewall.json
     cp ${etcNames} $out/etc-names.txt

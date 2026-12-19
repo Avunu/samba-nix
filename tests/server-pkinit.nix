@@ -13,7 +13,7 @@
 #   - the KDC log has no "PKINIT: failed to load ID", which Heimdal logs when the KDC's identity
 #     does not load (PKINIT then stays off);
 #   - last, a revocation list truncated to nothing stops the DC before it starts.
-# checks.nixosTest "server-pkinit" gives the check vm-test-run-nixos-samba-dc-server-pkinit.
+# checks.nixosTest "server-pkinit" gives the check vm-test-run-samba-nix-server-pkinit.
 { pkgs, checks }:
 let
   pair = import ./server-pair.nix { inherit pkgs; };
@@ -191,7 +191,7 @@ checks.nixosTest "server-pkinit" {
     dc.succeed(f"truncate -s 0 {PKI}/crl.pem")
     dc.fail("systemctl restart samba-dc.service")
     dc.wait_until_succeeds(
-        f"journalctl --no-pager -b | grep -F 'nixos-samba-dc: pkinit: revocationList {PKI}/crl.pem: is missing or empty'"
+        f"journalctl --no-pager -b | grep -F 'samba-nix: pkinit: revocationList {PKI}/crl.pem: is missing or empty'"
     )
   '';
 }

@@ -37,13 +37,13 @@ failed=0
 
 # refuse OPTION PATH REASON: print a refusal, and fail the check.
 refuse() {
-  echo "nixos-samba-dc: pkinit: $1 $2: $3" >&2
+  echo "samba-nix: pkinit: $1 $2: $3" >&2
   failed=1
 }
 
 # warn OPTION PATH REASON: print a warning. It does not change the exit status.
 warn() {
-  echo "nixos-samba-dc: pkinit: warning: $1 $2: $3" >&2
+  echo "samba-nix: pkinit: warning: $1 $2: $3" >&2
 }
 
 # usable OPTION PATH: the file is present, not empty and readable. Otherwise it is refused here.

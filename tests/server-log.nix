@@ -6,7 +6,7 @@
 # that Samba's log file, /var/log/samba/log.samba, has none of those lines, because the file
 # keeps only errors (file@0). It checks that the wrong password is in neither the journal nor
 # the file.
-# checks.nixosTest "server-log" gives the check vm-test-run-nixos-samba-dc-server-log.
+# checks.nixosTest "server-log" gives the check vm-test-run-samba-nix-server-log.
 { pkgs, checks }:
 let
   pair = import ./server-pair.nix { inherit pkgs; };

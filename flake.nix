@@ -11,15 +11,15 @@
     };
     # The dev shell (modules/devenv.nix), built as frappe-nix builds its own.
     devenv.url = "github:cachix/devenv";
+    flake-parts.url = "github:hercules-ci/flake-parts";
     # Shared building blocks and the repository checks (lib.checks). Its own
     # inputs are nixpkgs and flake-parts, both followed, so it adds one node
     # to the lock.
-    devops-nix = {
+    nix-devops = {
       inputs.flake-parts.follows = "flake-parts";
       inputs.nixpkgs.follows = "nixpkgs";
-      url = "github:Avunu/devops-nix/release";
+      url = "github:Avunu/nix-devops/release";
     };
-    flake-parts.url = "github:hercules-ci/flake-parts";
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   };
 
@@ -44,14 +44,14 @@
       ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f (import nixpkgs { inherit system; }));
 
-      base = inputs.devops-nix.lib;
+      base = inputs.nix-devops.lib;
 
-      # Checks named samba-dc-<x>-check (VM tests: vm-test-run-samba-dc-<x>).
+      # Checks named samba-nix-<x>-check (VM tests: vm-test-run-samba-nix-<x>).
       checksFor =
         pkgs:
         base.checks.mk {
           inherit pkgs;
-          product = "nixos-samba-dc";
+          product = "samba-nix";
         };
 
       # lib/samba.nix: the Samba 4.25.3 domain controller build.
@@ -76,7 +76,7 @@
             inherit pkgs;
             # Working notes, which are kept out of the repository and are not Nix.
             ignore = [ ".scratch" ];
-            product = "nixos-samba-dc";
+            product = "samba-nix";
             src = self;
           };
           option-order = import ./tests/option-order.nix { inherit pkgs checks; };
@@ -85,7 +85,7 @@
           reconciler-unit = import ./tests/reconciler-unit.nix { inherit pkgs checks; };
           shared-config = base.checks.sharedConfig {
             inherit pkgs;
-            product = "nixos-samba-dc";
+            product = "samba-nix";
             src = self;
           };
           # actionlint (with shellcheck over each run:) and zizmor, offline,
@@ -113,7 +113,7 @@
               '';
         }
         # ci-pins, dependabot and check-names; env-vars does not apply, as
-        # nixos-samba-dc reads no SAMBA_DC_* variables.
+        # samba-nix reads no SAMBA_DC_* variables.
         // removeAttrs (base.checks.conventions {
           checks = self.checks.${pkgs.stdenv.hostPlatform.system};
           # The pre-commit and GitHub Actions pull requests move only what this repository's
@@ -123,7 +123,7 @@
             { ecosystem = "github-actions"; }
           ];
           inherit pkgs;
-          product = "nixos-samba-dc";
+          product = "samba-nix";
           src = self;
         }) [ "env-vars" ]
         // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {

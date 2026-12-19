@@ -32,7 +32,7 @@ let
     # The unit tests run from tests/reconciler-unit.nix, which needs no Samba.
     doCheck = false;
     meta = {
-      description = "Makes a running Samba AD domain controller match the declared nixos-samba-dc directory";
+      description = "Makes a running Samba AD domain controller match the declared samba-nix directory";
       license = lib.licenses.mit;
       mainProgram = "samba-dc-reconcile";
     };
@@ -55,7 +55,7 @@ in
 pkgs.runCommand "samba-dc-reconcile-${version}"
   {
     meta = {
-      description = "Makes a running Samba AD domain controller match the declared nixos-samba-dc directory";
+      description = "Makes a running Samba AD domain controller match the declared samba-nix directory";
       license = lib.licenses.mit;
       mainProgram = "samba-dc-reconcile";
     };

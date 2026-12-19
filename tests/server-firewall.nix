@@ -2,7 +2,7 @@
 # network, TCP 88 and TCP 636 connect, and TCP 389, TCP 445 and UDP 88 do not. First the DC's
 # listeners and its rule are checked, so that a refused port is refused because the firewall
 # drops it and not because nothing listens there. checks.nixosTest "server-firewall" gives the
-# check vm-test-run-nixos-samba-dc-server-firewall.
+# check vm-test-run-samba-nix-server-firewall.
 { pkgs, checks }:
 let
   pair = import ./server-pair.nix { inherit pkgs; };

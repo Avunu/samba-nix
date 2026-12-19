@@ -8,7 +8,7 @@ updated: 2026-12-16
 
 ## Certificates
 
-With `tls.acme.enable`, nixpkgs' ACME module requests and renews the certificate through Cloudflare DNS-01, using the `tlsserver` profile (45-day certificates) by default. After each issue or renewal, nixos-samba-dc copies the full chain, the key and the chain into `<stateDir>/private/tls/` and runs `smbcontrol ldap_server reload-certs`, so the DC picks them up without a restart. To try it without touching production rate limits, set `tls.acme.server` to Let's Encrypt's staging directory.
+With `tls.acme.enable`, nixpkgs' ACME module requests and renews the certificate through Cloudflare DNS-01, using the `tlsserver` profile (45-day certificates) by default. After each issue or renewal, samba-nix copies the full chain, the key and the chain into `<stateDir>/private/tls/` and runs `smbcontrol ldap_server reload-certs`, so the DC picks them up without a restart. To try it without touching production rate limits, set `tls.acme.server` to Let's Encrypt's staging directory.
 
 With your own files, replace all three (`cert.pem`, `key.pem`, `ca.pem`) together and run `sudo smbcontrol ldap_server reload-certs`. `cert.pem` must hold the full chain.
 
@@ -31,7 +31,7 @@ The minimum age stays 0 so that a user can change a password that was just reset
 
 ## The reset right
 
-A password-reset service needs to reset staff passwords, and nothing else. Set `resetRight.scopeDn` and nixos-samba-dc creates a bind account (`resetRight.bindAccount`, by default `svc-authelia`) with the password in `resetRight.bindPasswordFile`, and grants it the reset-password right on user objects under that OU:
+A password-reset service needs to reset staff passwords, and nothing else. Set `resetRight.scopeDn` and samba-nix creates a bind account (`resetRight.bindAccount`, by default `svc-authelia`) with the password in `resetRight.bindPasswordFile`, and grants it the reset-password right on user objects under that OU:
 
 ```nix
 services.samba-dc.server.resetRight = {
@@ -43,7 +43,7 @@ services.samba-dc.server.resetRight = {
 The scope must lie strictly under the base DN: Samba has no AdminSDHolder, so a grant on the domain root would reach the administrators too. Keep administrator accounts outside the scope OU.
 
 > [!NOTE]
-> The bind account's password is set once, when the account is created; rotate it by hand with `samba-tool user setpassword`. Setting `scopeDn` back to `null` stops nixos-samba-dc granting the right but does not revoke a grant already made.
+> The bind account's password is set once, when the account is created; rotate it by hand with `samba-tool user setpassword`. Setting `scopeDn` back to `null` stops samba-nix granting the right but does not revoke a grant already made.
 
 ## The state directory
 
@@ -63,6 +63,6 @@ Provisioning records the realm and NetBIOS name in `<stateDir>/samba-dc-identity
 | authentik's Kerberos button answers "SPNEGO authentication required" | The browser sent no ticket: run `klist`, and check that the host is in `client.browser.negotiateHosts` and that the browser is enabled with that policy. |
 | `samba-dc` fails before starting, naming a file in `private/tls` | A certificate file is missing, has the wrong mode, or does not match the key. Fix the file, or check `journalctl -u acme-<domain>` for the ACME request. |
 | `samba-dc-provision` fails: "realm and netbiosName cannot change" | The configuration names a different domain from the one in `stateDir`. Restore the original names. |
-| `samba-dc-provision` fails: "sam.ldb exists without ..." | `stateDir` holds a database nixos-samba-dc did not provision. nixos-samba-dc will not provision over it. |
+| `samba-dc-provision` fails: "sam.ldb exists without ..." | `stateDir` holds a database samba-nix did not provision. samba-nix will not provision over it. |
 | `samba-dc-reconcile` fails: "invalid config" | The declared directory breaks a [rule](users-and-groups.md#rules) that evaluation did not catch. The message names the field. |
 | Clients cannot reach the DC | Check that the host has `hostIp` on an interface and that the firewall allows the AD ports. |

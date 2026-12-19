@@ -7,17 +7,17 @@ version: 2
 # The github-actions pull request is reviewed by a person: its pins run in CI, and the
 # reusable workflows they call hold the org App's key.
 #
-# The shape every devops-nix repository follows (devops-nix docs/conventions.md, Dependabot): a
+# The shape every nix-devops repository follows (nix-devops docs/conventions.md, Dependabot): a
 # seven-day cooldown and one group per ecosystem, so each ecosystem is one pull request.
 #
-# Commit prefixes (devops-nix docs/releases.md): `fix(deps)` for what this repository ships,
+# Commit prefixes (nix-devops docs/releases.md): `fix(deps)` for what this repository ships,
 # so a bump cuts a patch release; `chore(deps)` for what only this repository's CI or hooks
 # run, which releases nothing. The nix ecosystem takes `fix(deps)`: nixpkgs builds the Samba
 # package and the modules, so a bump changes what consumers get.
 #
 # There is no uv entry: the reconciler has no PyPI dependencies. Its Python comes from nixpkgs.
 updates:
-  # Nix flake inputs: nixpkgs, flake-parts, devenv and devops-nix. Dependabot reads flake.lock.
+  # Nix flake inputs: nixpkgs, flake-parts, devenv and nix-devops. Dependabot reads flake.lock.
   # Weekly, not daily: nixpkgs tracks nixos-unstable and moves constantly.
   - package-ecosystem: nix
     directory: /

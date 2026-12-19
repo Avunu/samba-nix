@@ -1,6 +1,6 @@
 # Python follows Ruff's defaults (four spaces). The reconciler in py/samba_dc is a plain
 # src layout with no Frappe code in it. Nix, shell, YAML and the rest keep the two-space
-# style nixfmt and the devops-nix products use.
+# style nixfmt and the nix-devops products use.
 root = true
 
 [*]

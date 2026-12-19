@@ -1,6 +1,6 @@
 ---
 title: Repository layout
-description: Where each part of nixos-samba-dc lives, what the flake exports, and what CI checks.
+description: Where each part of samba-nix lives, what the flake exports, and what CI checks.
 order: 6
 tags: [reference, contributing]
 updated: 2026-12-16
@@ -50,7 +50,7 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org/), as 
 
 `nix flake check` covers:
 
-- the Nix lint (nixfmt-rs, statix, deadnix), the shared config and devops-nix's convention checks (CI pins, Dependabot, check names), and that attribute sets are in alphabetical order;
+- the Nix lint (nixfmt-rs, statix, deadnix), the shared config and nix-devops's convention checks (CI pins, Dependabot, check names), and that attribute sets are in alphabetical order;
 - the workflow lint (actionlint and zizmor) and a gitleaks scan of the tree;
 - `ty` and the reconciler's unit tests;
 - on Linux, `samba-build` (the built Samba's binaries, services and Python bindings, without a VM), `no-secrets` (no password reaches a file the module renders), the PKINIT and authentik evaluation checks, and the NixOS VM tests against a live DC: `server-vm`, `reconciler`, `server-pkinit`, `server-authentik` (with authentik from authentik-nix, served by the nix-community cache), `client-smartcard` and `client-join`.

@@ -1,7 +1,7 @@
 name: auto-merge
 
 # This repository's Dependabot pull requests, through the reusable workflows in Avunu/gitops
-# (pinned to its v1.0.0 commit: a new repository takes them from there, devops-nix's
+# (pinned to its v1.0.0 commit: a new repository takes them from there, nix-devops's
 # docs/conventions.md, CI). The nix and pre-commit pull requests auto-merge once the required
 # checks ("lint", "flake", "pr-policy") pass, and each one that falls behind main is brought up
 # to date (dependabot-update-branches.yml). github-actions pull requests are held for a person

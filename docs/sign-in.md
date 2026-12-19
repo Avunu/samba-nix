@@ -29,15 +29,15 @@ Turn on `pkinit` and give every declared user a `certificateFile`. [Getting star
 
 ## 2. authentik on the DC's host
 
-authentik runs on the same host as the DC, from [authentik-nix](https://github.com/nix-community/authentik-nix). nixos-samba-dc does not run authentik. It prepares the DC and writes a blueprint that authentik applies:
+authentik runs on the same host as the DC, from [authentik-nix](https://github.com/nix-community/authentik-nix). samba-nix does not run authentik. It prepares the DC and writes a blueprint that authentik applies:
 
 ```nix
 # flake inputs
 authentik-nix.url = "github:nix-community/authentik-nix";
 
 imports = [
-  inputs.nixos-samba-dc.nixosModules.server
-  inputs.nixos-samba-dc.nixosModules.authentik
+  inputs.samba-nix.nixosModules.server
+  inputs.samba-nix.nixosModules.authentik
   inputs.authentik-nix.nixosModules.default
 ];
 
@@ -66,7 +66,7 @@ On every start, `samba-dc-configure`:
 
 systemd hands the keytab and the bind password to authentik's units through `LoadCredential`. Neither goes into the Nix store.
 
-The blueprint, `nixos-samba-dc - Samba AD sign-in`, sets up:
+The blueprint, `samba-nix - Samba AD sign-in`, sets up:
 
 - **An LDAP source** (`samba-dc-ldap`) that syncs the declared users (in `usersOu`, with a `uidNumber`) and groups (with a `gidNumber`) every two hours, and when the source is saved. A disabled account becomes an inactive user. No password is synced, and the Administrator is not synced.
 - **A Kerberos source** (`samba-dc-kerberos`) for SPNEGO only. A principal such as `alice@AD.EXAMPLE.COM` signs in as the synced user `alice`. A principal with no such user is refused, because the source has no enrollment flow.
@@ -116,7 +116,7 @@ The keytab is rewritten on every start of `samba-dc-configure`. Its keys change 
 On each machine whose users sign in with a card:
 
 ```nix
-imports = [ inputs.nixos-samba-dc.nixosModules.client ];
+imports = [ inputs.samba-nix.nixosModules.client ];
 
 services.samba-dc.client = {
   enable = true;
