@@ -182,6 +182,8 @@ let
       }
       # Only with joinRight.groups, so the file is unchanged without it.
       // lib.optionalAttrs (cfg.joinRight.groups != [ ]) { joinGroups = cfg.joinRight.groups; }
+      # Only with delegation.hosts, likewise.
+      // lib.optionalAttrs (cfg.delegation.hosts != [ ]) { delegationHosts = cfg.delegation.hosts; }
       # Only with authentik.enable, so the file is unchanged without it.
       // lib.optionalAttrs cfg.authentik.enable {
         authentik = {
@@ -243,6 +245,9 @@ let
     COMPUTER_CLASS = "bf967a86-0de6-11d0-a285-00aa003049e2"
     # userAccountControl: the password never expires (the service account's keys are in a keytab).
     UF_DONT_EXPIRE_PASSWD = 0x10000
+    # userAccountControl: trusted for (unconstrained) delegation. The KDC marks tickets to the
+    # account ok-as-delegate, so a client with enforce_ok_as_delegate forwards a TGT to it.
+    UF_TRUSTED_FOR_DELEGATION = 0x80000
     # msDS-SupportedEncryptionTypes: AES128 and AES256 only, so the KDC issues no RC4 ticket.
     AES_ONLY = 0x18
     # The ADPREP level for each base schema, as samba-tool passes it. 2008 R2 skips adprep.
@@ -533,6 +538,50 @@ let
         return 0
 
 
+    def ensure_delegation(cfg):
+        """Trust each computer of delegationHosts for delegation, and take the trust away from a
+        computer this unit trusted before and that the list no longer names. A computer whose flag
+        was set by other means is left alone. The record of what this unit set is a state file.
+        A computer joins after the DC starts, so a missing account is skipped, not an error."""
+        db = connect_when_ready(cfg)
+        record = os.path.join(cfg["stateDir"], "samba-dc-delegation.json")
+        try:
+            with open(record, encoding="utf-8") as handle:
+                recorded = set(json.load(handle))
+        except FileNotFoundError:
+            recorded = set()
+        wanted = {name.upper() for name in cfg["delegationHosts"]}
+        ours = set()
+        for name in sorted(wanted | recorded):
+            dn, _ = find_account(db, name + "$")
+            if dn is None:
+                log.info("no computer account %s$ yet; join it, then restart this unit", name)
+                continue
+            res = db.search(base=dn, scope=ldb.SCOPE_BASE, attrs=["userAccountControl"])[0]
+            uac = int(str(res["userAccountControl"][0]))
+            on = bool(uac & UF_TRUSTED_FOR_DELEGATION)
+            want = name in wanted
+            if want == on:
+                if want and name in recorded:
+                    ours.add(name)
+                continue
+            if not want and name not in recorded:
+                continue
+            msg = ldb.Message()
+            msg.dn = ldb.Dn(db, dn)
+            value = uac | UF_TRUSTED_FOR_DELEGATION if want else uac & ~UF_TRUSTED_FOR_DELEGATION
+            msg["userAccountControl"] = ldb.MessageElement(
+                [str(value)], ldb.FLAG_MOD_REPLACE, "userAccountControl"
+            )
+            db.modify(msg)
+            if want:
+                ours.add(name)
+            log.info("%s trust for delegation on %s", "set" if want else "removed", dn)
+        with open(record, "w", encoding="utf-8") as handle:
+            json.dump(sorted(ours), handle)
+        return 0
+
+
     def configure(cfg):
         db = connect_when_ready(cfg)
         apply_policy(cfg)
@@ -546,8 +595,9 @@ let
 
 
     def main(argv):
-        if len(argv) != 3 or argv[1] not in ("provision", "configure", "join-right"):
-            print("usage: samba-dc-admin.py provision|configure|join-right CONFIG", file=sys.stderr)
+        commands = ("provision", "configure", "join-right", "delegation")
+        if len(argv) != 3 or argv[1] not in commands:
+            print(f"usage: samba-dc-admin.py {'|'.join(commands)} CONFIG", file=sys.stderr)
             return 2
         logging.basicConfig(level=logging.INFO, format="samba-nix: %(message)s")
         cfg = load_config(argv[2])
@@ -555,6 +605,8 @@ let
             return provision_domain(cfg)
         if argv[1] == "join-right":
             return ensure_join_right(cfg)
+        if argv[1] == "delegation":
+            return ensure_delegation(cfg)
         return configure(cfg)
 
 
@@ -926,6 +978,23 @@ in
         wantedBy = [ "multi-user.target" ];
       };
     }
+    // lib.optionalAttrs (cfg.delegation.hosts != [ ]) {
+      # A computer joins after the DC starts: restart this unit after a join.
+      samba-dc-delegation = {
+        after = [ "samba-dc-configure.service" ];
+        description = "Trust the delegation.hosts computers for delegation";
+        path = [ cfg.package ];
+        requires = [ "samba-dc-configure.service" ];
+        serviceConfig = {
+          Environment = adminEnv;
+          ExecStart = "${pythonEnv}/bin/python3 ${adminScript} delegation ${adminConfig}";
+          RemainAfterExit = true;
+          TimeoutStartSec = 900;
+          Type = "oneshot";
+        };
+        wantedBy = [ "multi-user.target" ];
+      };
+    }
     // lib.optionalAttrs (cfg.joinRight.groups != [ ]) {
       # After the reconciler, which creates the declared groups a grant may name.
       samba-dc-join-right = {
@@ -1009,6 +1078,12 @@ in
         description = "The account that holds the HTTP/<hostName> service principal. It has a random password that nobody keeps, AES keys only, and a password that never expires.";
         type = lib.types.str;
       };
+    };
+    delegation.hosts = lib.mkOption {
+      default = [ ];
+      description = "Computers trusted for delegation, by name (the computer account without its $): the KDC marks tickets to them ok-as-delegate, so a client with nixosModules.client's ssh.client.delegate forwards its TGT to them, and nowhere else. This is unconstrained delegation: root on such a computer can act as any user who signs in to it with a forwarded TGT, for the ticket's lifetime. A computer that joins later is trusted once samba-dc-delegation runs again. A computer taken off the list loses the trust this unit gave it; emptying the list removes the unit, and leaves the flags: clear them with samba-tool delegation for-any-service <name>$ off.";
+      example = [ "desktop" ];
+      type = lib.types.listOf (lib.types.strMatching "[A-Za-z0-9-]{1,15}");
     };
     dns = {
       backend = lib.mkOption {
