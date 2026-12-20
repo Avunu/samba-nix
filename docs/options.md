@@ -63,6 +63,12 @@ The server's options are under `services.samba-dc.server`; the authentik and cli
 | --- | --- | --- |
 | `joinRight.groups` | `[ ]` | Groups whose members may join machines with their own credentials (`samba-dc-join`): each may create computer accounts in `CN=Computers`. Samba does not enforce Windows' ten-machine quota. Removing a group does not revoke the right. Applied by `samba-dc-join-right`, after the reconciler. |
 
+## Delegation
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `delegation.hosts` | `[ ]` | Computers trusted for delegation, by name without the `$`. The KDC marks tickets to them ok-as-delegate, so a client with `ssh.client.delegate` forwards its TGT to them and nowhere else. This is unconstrained delegation: root on such a computer can act as anyone who signs in to it with a forwarded TGT, for the ticket's lifetime. Applied by `samba-dc-delegation`, which skips a computer that has not joined yet: restart it after a join. A computer taken off the list loses the trust the unit gave it; a flag set by other means is left alone. Emptying the list removes the unit and leaves the flags: clear them with `samba-tool delegation for-any-service <name>$ off`. |
+
 ## PKINIT
 
 PKINIT is the smart-card sign-in over Kerberos. With `pkinit.enable` off, none of these options is rendered or checked, and the DC is the same as without them. The realm is `domain.realm`: there is no separate realm option.
@@ -134,7 +140,9 @@ Under `services.samba-dc.authentik`. Import it with authentik-nix's module and s
 | --- | --- | --- |
 | `ldap.uri` | `ldaps://<hostIp>` | The DC's LDAPS URI for the LDAP source. |
 | `ldap.caFile` | `null` | A CA that authentik checks the DC's LDAPS certificate against. `null` does not check it; the connection stays on this host's own address. |
+| `oidcApplications.<id>.allowGroups` | `[ ]` | The directory groups whose members may use the application, from `services.samba-dc.server.groups`. Anyone else gets no code. Empty: every user. |
 | `oidcApplications.<id>.name` | the id | The application's display name in authentik. |
+| `oidcApplications.<id>.offlineAccess` | `true` | Offer refresh tokens (`offline_access` and the `refresh_token` grant). A refresh token keeps the application's session going past the authentik session and the Kerberos ticket. |
 | `oidcApplications.<id>.redirectUris` | required | The redirect URIs the client may use, compared exactly. At least one. |
 | `oidcApplications.<id>.secretFile` | `null` | A file holding the client secret, outside the Nix store, read by authentik's worker. `null` is a public client (PKCE, no secret). |
 | `setDefaultFlow` | `true` | Make the sign-in flow (Kerberos, passkey, or a password for local accounts) the default brand's authentication flow. |
@@ -156,7 +164,12 @@ Under `services.samba-dc.client`.
 | `join.enable` | `false` | Join the domain and let its users sign in: SSSD (AD provider) for users and groups, PAM with the card first under `smartCard.enable`, and the `samba-dc-join` command. SSSD starts once `/etc/krb5.keytab` exists. |
 | `join.domainController` | `null` | The DC's host name, as its `ldap/` principal names it. `null`: found in DNS. |
 | `join.allowGroups` | `[ ]` | Groups whose members may sign in here. Empty: every user of the domain. |
-| `join.pamServices` | `[ "login" ]` | The PAM services where domain users sign in. Each creates the home directory at first sign-in and, with a card, asks for it first. greetd runs `login`'s stack and needs no entry; with `services.greetd.enable`, SSSD lets it use the card. Add a display manager with its own stack, such as `sddm`. |
+| `join.extraHostNames` | `[ ]` | Other names the machine is reached by, such as a Tailscale MagicDNS name. `samba-dc-join` adds `host/<name>` to the computer account and its keytab, so SSH by that name gets a ticket. Takes effect at the join. |
+| `join.pamServices` | `[ "login" ]` | The PAM services where domain users sign in. Each creates the home directory at first sign-in, makes SSSD's access decision (`allowGroups`) final even over a local account of the same name, and, with a card, asks for it first. greetd runs `login`'s stack and needs no entry; with `services.greetd.enable`, SSSD lets it use the card. Add a display manager with its own stack, such as `sddm`. `ssh.server` adds `sshd`, without the card. |
+| `ssh.server.enable` | `false` | Let domain users sign in over SSH with a Kerberos ticket, checked against the join's keytab. Password and keyboard-interactive sign-in default to off. Needs `join.enable`. |
+| `ssh.client.enable` | `false` | Offer the user's ticket to the hosts of `hostPatterns`, so `ssh` signs in with no key and no password. |
+| `ssh.client.hostPatterns` | `[ "*.<realm>" ]` | The `ssh_config` Host patterns the ticket is offered to. |
+| `ssh.client.delegate` | `false` | Forward the TGT to those hosts, only where the KDC marks the host ok-as-delegate (the server's `delegation.hosts`). Tickets become forwardable. |
 
 ## Removed
 

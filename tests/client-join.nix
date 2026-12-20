@@ -16,29 +16,8 @@
 let
   pair = import ./server-pair.nix { inherit pkgs; };
 
-  pki = pkgs.writeShellApplication {
-    name = "samba-test-pki";
-    runtimeInputs = [
-      pkgs.coreutils
-      pkgs.openssl
-    ];
-    text = builtins.readFile ./fixtures/server-pkinit/pki.sh;
-  };
-
-  # SSSD runs its card helper, p11_child, with a clean environment, so SOFTHSM2_CONF does not
-  # reach it. This SoftHSM carries its configuration where it looks by default. p11_child also
-  # skips a slot that is not removable, as a card reader's is; slots.removable makes SoftHSM's so.
-  softhsmPackage = pkgs.softhsm.overrideAttrs (old: {
-    postInstall =
-      (old.postInstall or "")
-      + "\n"
-      + ''
-        mkdir -p $out/etc
-        printf 'directories.tokendir = /var/lib/softhsm/tokens/\nobjectstore.backend = file\nslots.removable = true\n' \
-          > $out/etc/softhsm2.conf
-      '';
-  });
-  softhsm = "${softhsmPackage}/lib/softhsm/libsofthsm2.so";
+  card = import ./client-card.nix { inherit pkgs; };
+  inherit (card) pki softhsm softhsmPackage;
 
   # A greeter with no screen: it speaks greetd's protocol as a graphical greeter does. Once the
   # test leaves a PIN, it asks greetd for testuser's session, logs each prompt greetd relays from
@@ -145,27 +124,14 @@ checks.nixosTest "client-join" {
             uidNumber = 10001;
           };
         };
-        systemd.services.samba-test-pki = {
-          before = [ "samba-dc.service" ];
-          description = "Test-only PKI: a root CA, the KDC and user certificates";
-          requiredBy = [ "samba-dc.service" ];
-          serviceConfig = {
-            ExecStart = "${pki}/bin/samba-test-pki init";
-            RemainAfterExit = true;
-            Type = "oneshot";
-          };
-          wantedBy = [ "multi-user.target" ];
-        };
+        systemd.services.samba-test-pki = card.pkiService;
       };
   };
   testScript = ''
     import json
     import re
 
-    PKI = "/run/samba-test-pkinit"
-    CLIENT = "/run/samba-test-client"
-    MODULE = "${softhsm}"
-    PIN = "246810"
+    ${card.script}
 
     start_all()
     dc.wait_for_unit("samba-dc.service")
@@ -177,26 +143,7 @@ checks.nixosTest "client-join" {
         assert result == "success", f"samba-dc-join-right did not succeed: {result}"
         dc.succeed("journalctl -u samba-dc-join-right.service | grep -F 'the right to create computers in CN=Computers'")
 
-    def copy_to_client(name, mode="0600"):
-        client.succeed(f"mkdir -p {CLIENT}")
-        client.succeed(f"cat > {CLIENT}/{name} <<'PEM'\n" + dc.succeed(f"cat {PKI}/{name}") + "PEM\n")
-        client.succeed(f"chmod {mode} {CLIENT}/{name}")
-
-    copy_to_client("root.pem", "0644")
-    copy_to_client("testuser.pem")
-    copy_to_client("testuser.key")
-
-    client.succeed("mkdir -p /var/lib/softhsm/tokens")
-    client.succeed(f"softhsm2-util --init-token --free --label piv --pin {PIN} --so-pin 13579135")
-    client.succeed(f"openssl pkey -in {CLIENT}/testuser.key -outform DER -out {CLIENT}/testuser.key.der")
-    client.succeed(f"openssl x509 -in {CLIENT}/testuser.pem -outform DER -out {CLIENT}/testuser.der")
-    tool = f"${pkgs.opensc}/bin/pkcs11-tool --module {MODULE} --login --pin {PIN}"
-    client.succeed(f"{tool} --write-object {CLIENT}/testuser.key.der --type privkey --id 01 --label testuser")
-    client.succeed(f"{tool} --write-object {CLIENT}/testuser.der --type cert --id 01 --label testuser")
-    client.succeed(f"rm {CLIENT}/testuser.key {CLIENT}/testuser.key.der")
-    # SSSD's krb5_child reads the card as the user who signs in. A card is reached through pcscd;
-    # SoftHSM's token is files, which that user must be able to open.
-    client.succeed("chmod -R a+rwX /var/lib/softhsm")
+    load_card(client, "testuser", "01")
 
     with subtest("before the join: no keytab, and SSSD does not start"):
         client.wait_for_unit("multi-user.target")
