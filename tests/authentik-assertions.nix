@@ -34,6 +34,22 @@ let
     };
   };
 
+  # Two OIDC applications: one open with refresh tokens, one for staff only, without them.
+  withApps = lib.recursiveUpdate valid {
+    samba-dc-authentik.oidcApplications = {
+      closed = {
+        allowGroups = [ "staff" ];
+        offlineAccess = false;
+        redirectUris = [ "https://closed.example.com/callback" ];
+      };
+      open.redirectUris = [ "https://open.example.com/callback" ];
+    };
+    server.groups.staff = {
+      description = "Staff";
+      gidNumber = 10100;
+    };
+  };
+
   evaluate =
     settings:
     (import (pkgs.path + "/nixos/lib/eval-config.nix") {
@@ -78,6 +94,12 @@ let
       expect = "must differ from each other, from resetRight.bindAccount and from every declared user";
       settings = lib.recursiveUpdate valid { server.authentik.bindAccount = "alice"; };
     };
+    "an application allows an undeclared group" = {
+      expect = "allowGroups must name groups declared in services.samba-dc.server.groups";
+      settings = lib.recursiveUpdate withApps {
+        samba-dc-authentik.oidcApplications.closed.allowGroups = [ "nobody" ];
+      };
+    };
     "authentik itself is off" = {
       expect = "needs services.authentik.enable";
       settings = lib.recursiveUpdate valid { authentik.enable = false; };
@@ -118,13 +140,14 @@ let
     name:
     !lib.any (message: lib.hasInfix cases.${name}.expect message) (failures cases.${name}.settings)
   ) (lib.attrNames cases);
-  validFailures = failures valid;
+  validFailures = failures valid ++ failures withApps;
 
   # The valid host: the units get their credentials and wait for the keytab, and the blueprint
   # directory keeps authentik's own blueprints beside this one.
   config = evaluate valid;
   units = config.systemd.services;
   blueprints = config.services.authentik.settings.blueprints_dir;
+  appsBlueprint = "${(evaluate withApps).services.authentik.settings.blueprints_dir}/nixos-samba-dc/samba-dc.yaml";
   unitChecks = [
     (lib.elem "samba-dc-http.keytab:/var/lib/samba/private/authentik/http.keytab" units.authentik.serviceConfig.LoadCredential)
     (lib.elem "samba-dc-bind-password:/run/secrets/authentik-bind" units.authentik-worker.serviceConfig.LoadCredential)
@@ -148,5 +171,13 @@ assert removed || throw "setting the removed authelia option does not fail evalu
 checks.script "authentik-assertions" { } ''
   test -f ${blueprints}/nixos-samba-dc/samba-dc.yaml
   test -f ${blueprints}/default/flow-default-authentication-flow.yaml
+  # Each application has an access policy bound to it. The open one passes everyone; the closed
+  # one checks staff membership. Only the open one offers refresh tokens.
+  test "$(grep -c 'model: authentik_policies_expression.expressionpolicy' ${appsBlueprint})" -eq 4
+  test "$(grep -c 'target: !KeyOf app-' ${appsBlueprint})" -eq 2
+  grep -qF 'for name in ["staff"]:' ${appsBlueprint}
+  test "$(grep -c '^      return True$' ${appsBlueprint})" -eq 1
+  test "$(grep -c -- '- refresh_token$' ${appsBlueprint})" -eq 1
+  test "$(grep -c 'scope-offline_access' ${appsBlueprint})" -eq 1
   touch "$out"
 ''

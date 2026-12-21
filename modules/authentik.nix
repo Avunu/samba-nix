@@ -15,7 +15,9 @@
 #   - a passkey setup flow, for a user to add a discoverable passkey after a Kerberos sign-in;
 #   - an OpenID Connect provider and application for each of oidcApplications, which apps sign
 #     their users in through. The client id is the application's name, and the scopes are openid,
-#     email, profile (which carries the user's groups) and offline_access.
+#     email, profile (which carries the user's groups) and offline_access (unless offlineAccess
+#     is off). An expression policy bound to each application lets in the members of its
+#     allowGroups, or everyone when it names none.
 #
 # The secrets reach authentik through systemd's LoadCredential, never through the store: the
 # keytab to the server (which answers SPNEGO), and the bind password and the LDAPS CA to the worker
@@ -86,18 +88,22 @@ let
       ++ [
         "    grant_types:"
         "      - authorization_code"
-        "      - refresh_token"
+      ]
+      ++ lib.optional app.offlineAccess "      - refresh_token"
+      ++ [
         "    include_claims_in_id_token: true"
         "    issuer_mode: per_provider"
         "    signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]"
         "    property_mappings:"
       ]
-      ++ map (scope: "      - ${scopeMapping scope}") [
-        "openid"
-        "email"
-        "profile"
-        "offline_access"
-      ]
+      ++ map (scope: "      - ${scopeMapping scope}") (
+        [
+          "openid"
+          "email"
+          "profile"
+        ]
+        ++ lib.optional app.offlineAccess "offline_access"
+      )
       ++ [ "    redirect_uris:" ]
       ++ lib.concatMap (url: [
         "      - matching_mode: strict"
@@ -106,11 +112,39 @@ let
       ]) app.redirectUris
       ++ [
         "- model: authentik_core.application"
+        "  id: app-${id}"
         "  identifiers:"
         "    slug: ${builtins.toJSON id}"
         "  attrs:"
         "    name: ${builtins.toJSON (if app.name != null then app.name else id)}"
         "    provider: !KeyOf oidc-${id}"
+        # Who may use the application. The policy names the groups rather than binding them, so
+        # it applies before the LDAP source has synced them. It is written with no groups too
+        # (it then passes everyone), so emptying allowGroups opens the application again.
+        "- model: authentik_policies_expression.expressionpolicy"
+        "  id: access-${id}"
+        "  identifiers:"
+        "    name: ${builtins.toJSON "nixos-samba-dc: ${id} access"}"
+        "  attrs:"
+        "    expression: |"
+      ]
+      ++ (
+        if app.allowGroups == [ ] then
+          [ "      return True" ]
+        else
+          [
+            "      for name in ${builtins.toJSON app.allowGroups}:"
+            "          if ak_is_group_member(request.user, name=name):"
+            "              return True"
+            "      return False"
+          ]
+      )
+      ++ [
+        "- model: authentik_policies.policybinding"
+        "  identifiers:"
+        "    order: 0"
+        "    policy: !KeyOf access-${id}"
+        "    target: !KeyOf app-${id}"
       ]
     );
   oidcEntries = lib.concatStrings (lib.mapAttrsToList oidcEntry cfg.oidcApplications);
@@ -419,6 +453,13 @@ in
         assertion = lib.all (app: app.redirectUris != [ ]) (lib.attrValues cfg.oidcApplications);
         message = "services.samba-dc.authentik.oidcApplications.<name>.redirectUris needs at least one URI";
       }
+      {
+        # The LDAP source syncs the declared groups (those with a gidNumber) and no others.
+        assertion = lib.all (app: lib.all (group: lib.hasAttr group server.groups) app.allowGroups) (
+          lib.attrValues cfg.oidcApplications
+        );
+        message = "services.samba-dc.authentik.oidcApplications.<name>.allowGroups must name groups declared in services.samba-dc.server.groups, which the LDAP source syncs";
+      }
     ];
 
     services.authentik.settings.blueprints_dir = "${blueprints}";
@@ -458,7 +499,7 @@ in
     };
     oidcApplications = lib.mkOption {
       default = { };
-      description = "OpenID Connect applications that sign their users in through authentik, by client id. Each gets an OAuth2 provider (authorization code with PKCE allowed, refresh tokens, groups in the profile scope) and an application of the same slug, open to every user.";
+      description = "OpenID Connect applications that sign their users in through authentik, by client id. Each gets an OAuth2 provider (authorization code with PKCE allowed, refresh tokens unless offlineAccess is off, groups in the profile scope) and an application of the same slug, open to every user unless allowGroups names groups. A user signed in to authentik (over Kerberos, for example) signs in to each application they may use with no further prompt.";
       example = lib.literalExpression ''
         {
           grafana = {
@@ -471,10 +512,21 @@ in
       type = lib.types.attrsOf (
         lib.types.submodule {
           options = {
+            allowGroups = lib.mkOption {
+              default = [ ];
+              description = "The directory groups whose members may use the application, from services.samba-dc.server.groups. A user in none of them is refused at authorization and gets no code. Empty: every user.";
+              example = [ "staff" ];
+              type = lib.types.listOf lib.types.str;
+            };
             name = lib.mkOption {
               default = null;
               description = "The application's display name. Null: the client id.";
               type = lib.types.nullOr lib.types.str;
+            };
+            offlineAccess = lib.mkOption {
+              default = true;
+              description = "Offer refresh tokens (the offline_access scope and the refresh_token grant). A refresh token keeps the application's session going with no new sign-in, past the authentik session and the Kerberos ticket. Off: the application signs the user in again when its access token expires.";
+              type = lib.types.bool;
             };
             redirectUris = lib.mkOption {
               description = "The redirect URIs the client may use, compared exactly.";

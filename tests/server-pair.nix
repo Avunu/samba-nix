@@ -16,11 +16,11 @@ let
   };
   dcAddress = "198.51.100.10";
   clientAddress = "198.51.100.20";
-in
-{
-  inherit dcAddress clientAddress;
+  # A second client, for the tests with two machines (client-ssh).
+  secondClientAddress = "198.51.100.30";
 
-  client = {
+  # A client at an address on the DC's network.
+  clientAt = address: {
     environment = {
       etc."samba-test/krb5.conf".text = ''
         [libdefaults]
@@ -41,7 +41,7 @@ in
     };
     networking.interfaces.eth1.ipv4.addresses = [
       {
-        address = clientAddress;
+        inherit address;
         prefixLength = 24;
       }
     ];
@@ -50,6 +50,16 @@ in
       memorySize = 1024;
     };
   };
+in
+{
+  inherit
+    clientAddress
+    clientAt
+    dcAddress
+    secondClientAddress
+    ;
+
+  client = clientAt clientAddress;
   dc = {
     environment.systemPackages = [ pkgs.iproute2 ];
     imports = [ ../modules/server.nix ];

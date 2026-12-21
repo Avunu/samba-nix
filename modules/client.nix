@@ -17,6 +17,13 @@
 #
 # The join uses the user's own credentials: the server's joinRight.groups grants the right to
 # create computer accounts. SSSD starts once /etc/krb5.keytab exists.
+#
+# With ssh, one machine signs in to another with the user's ticket and no prompt:
+#
+#   laptop (ssh.client): kinit with the card -> TGT -> ticket for host/desktop -> ssh (GSS-API)
+#   desktop (ssh.server): sshd checks it with /etc/krb5.keytab -> PAM account (SSSD: allowGroups)
+#   ssh.client.delegate: the TGT goes along only to a host the DC trusts for delegation
+#   (the server's delegation.hosts), which the KDC marks ok-as-delegate in its ticket.
 {
   config,
   lib,
@@ -28,9 +35,11 @@ let
   realm = lib.toUpper cfg.realm;
   domain = lib.toLower cfg.realm;
   hosts = cfg.browser.negotiateHosts;
-  inherit (cfg) join;
+  inherit (cfg) join ssh;
   card = cfg.smartCard.enable;
   pamSss = "${pkgs.sssd}/lib/security/pam_sss.so";
+  # The PAM services where domain users sign in: the declared ones, and sshd with ssh.server.
+  pamServices = lib.unique (join.pamServices ++ lib.optional ssh.server.enable "sshd");
   # The services SSSD lets use the card. greetd runs login's stack, so login's rules serve it,
   # but SSSD checks the name the stack was started under.
   cardServices = lib.unique (join.pamServices ++ lib.optional config.services.greetd.enable "greetd");
@@ -70,6 +79,7 @@ let
         --host-fqdn=${hostFqdn}
         --login-ccache="$KRB5CCNAME"
         --verbose
+        ${lib.concatMapStringsSep " " (name: "--add-service-principal=host/${name}") join.extraHostNames}
       )
       ${lib.optionalString (
         join.domainController != null
@@ -87,6 +97,10 @@ in
         assertion = !cfg.smartCard.enable || cfg.smartCard.caFile != null;
         message = "services.samba-dc.client.smartCard.enable needs smartCard.caFile, the CA that signs the DC's KDC certificate";
       }
+      {
+        assertion = !ssh.server.enable || join.enable;
+        message = "services.samba-dc.client.ssh.server.enable needs join.enable: sshd checks tickets with the keytab the join writes";
+      }
     ];
 
     environment = {
@@ -102,11 +116,27 @@ in
         ];
     };
 
-    programs = lib.mkIf (hosts != [ ]) {
-      # The policies take effect where the browser is enabled; this module enables neither.
-      chromium.extraOpts.AuthServerAllowlist = lib.concatStringsSep "," hosts;
-      firefox.policies.Authentication.SPNEGO = hosts;
-    };
+    programs = lib.mkMerge [
+      (lib.mkIf (hosts != [ ]) {
+        # The policies take effect where the browser is enabled; this module enables neither.
+        chromium.extraOpts.AuthServerAllowlist = lib.concatStringsSep "," hosts;
+        firefox.policies.Authentication.SPNEGO = hosts;
+      })
+      (lib.mkIf (ssh.client.enable || ssh.server.enable) {
+        # One package for ssh and sshd (services.openssh.package follows it), built with GSS-API.
+        ssh.package = lib.mkDefault pkgs.openssh_gssapi;
+      })
+      (lib.mkIf ssh.client.enable {
+        # The ticket is offered only to these hosts. With delegate, the TGT goes along, but the
+        # Kerberos library forwards it only where the KDC marks the host's ticket ok-as-delegate
+        # (enforce_ok_as_delegate): the DC's delegation.hosts decides, not this host.
+        ssh.hosts.${lib.concatStringsSep " " ssh.client.hostPatterns} = {
+          GSSAPIAuthentication = true;
+          GSSAPIDelegateCredentials = ssh.client.delegate;
+          order = 900;
+        };
+      })
+    ];
 
     security.krb5 = {
       enable = true;
@@ -119,6 +149,11 @@ in
           dns_lookup_kdc = cfg.kdcs == [ ];
           dns_lookup_realm = false;
           rdns = false;
+        }
+        // lib.optionalAttrs ssh.client.delegate {
+          # A TGT that may be forwarded, and only to a service the KDC marks ok-as-delegate.
+          enforce_ok_as_delegate = true;
+          forwardable = true;
         }
         // lib.optionalAttrs cfg.smartCard.enable {
           # The card is the identity `kinit` tries, and PKINIT (16) is tried before a password.
@@ -136,13 +171,26 @@ in
     security.pam = lib.mkIf join.enable {
       # SSSD gets the ticket at sign-in; pam_krb5 would ask a second time.
       krb5.enable = lib.mkDefault false;
-      services = lib.genAttrs join.pamServices (service: {
+      services = lib.genAttrs pamServices (service: {
         makeHomeDir = true;
+        # SSSD's answer is final for a user it knows. NixOS's own sss account rule is sufficient,
+        # so a refusal (simple_allow_groups) falls through to pam_unix, which passes a local
+        # account of the same name. Here a refusal ends the stack; a user SSSD does not know
+        # (user_unknown, also returned while SSSD is not running) goes on to pam_unix.
+        rules.account.samba-dc-access = lib.mkIf config.security.pam.services.${service}.useDefaultRules {
+          control = "[success=done user_unknown=ignore authinfo_unavail=ignore ignore=ignore default=die]";
+          modulePath = pamSss;
+          order = config.security.pam.services.${service}.rules.account.sss.order - 10;
+        };
         # The card is tried first. Without a card (authinfo_unavail), or for a user SSSD does not
         # know, the password rules follow; a card with a wrong PIN ends the attempt.
-        # A service without NixOS's default rules (greetd's, which runs login's stack) gets none.
+        # A service without NixOS's default rules (greetd's, which runs login's stack) gets none,
+        # and neither does sshd from ssh.server: the card is in the remote user's reader.
         rules.auth.samba-dc-card =
-          lib.mkIf (card && config.security.pam.services.${service}.useDefaultRules)
+          lib.mkIf
+            (
+              card && lib.elem service join.pamServices && config.security.pam.services.${service}.useDefaultRules
+            )
             {
               control = "[success=done authinfo_unavail=ignore user_unknown=ignore ignore=ignore default=die]";
               modulePath = pamSss;
@@ -168,6 +216,23 @@ in
         }
       });
     '';
+
+    # sshd takes a Kerberos ticket (GSS-API) and nothing typed: these accounts have no password a
+    # user knows, and the card is in the remote user's reader. The acceptor check is off, so sshd
+    # accepts a ticket for any principal in /etc/krb5.keytab, which holds only this machine's own
+    # (host/ for its short name, its FQDN and join.extraHostNames). With it on, sshd would accept
+    # only host/<gethostname()>, which the join does not write when the host name is short.
+    services.openssh = lib.mkIf ssh.server.enable {
+      enable = true;
+      settings = {
+        GSSAPIAuthentication = true;
+        # A forwarded TGT is removed when the session ends.
+        GSSAPICleanupCredentials = true;
+        GSSAPIStrictAcceptorCheck = false;
+        KbdInteractiveAuthentication = lib.mkDefault false;
+        PasswordAuthentication = lib.mkDefault false;
+      };
+    };
 
     services.pcscd.enable = lib.mkIf card true;
 
@@ -259,12 +324,17 @@ in
         description = "Join the domain, and let its users sign in here: SSSD looks them up, and with smartCard.enable they sign in with the card's PIN. Join once, as root, with `samba-dc-join <user>`, as a member of one of the server's joinRight.groups.";
         type = lib.types.bool;
       };
+      extraHostNames = lib.mkOption {
+        default = [ ];
+        description = "Other names this machine is reached by, such as a Tailscale MagicDNS name. samba-dc-join adds host/<name> to the computer account and its keytab, so a client that connects by that name gets a ticket for it (ssh.server). Takes effect at the join: rejoin to change it.";
+        example = [ "desktop.tailnet-name.ts.net" ];
+        type = lib.types.listOf (lib.types.strMatching "[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+");
+      };
       pamServices = lib.mkOption {
         default = [ "login" ];
-        description = "The PAM services where users of the domain sign in. Each creates the home directory at first sign-in, and with smartCard.enable asks for the card first. A lock screen that uses login's stack is covered by login. greetd runs login's stack, so it needs no entry: with services.greetd on, SSSD lets it use the card. Add a display manager with its own stack, such as sddm or lightdm.";
+        description = "The PAM services where users of the domain sign in. Each creates the home directory at first sign-in, makes SSSD's access decision (allowGroups) final, and with smartCard.enable asks for the card first. A lock screen that uses login's stack is covered by login. greetd runs login's stack, so it needs no entry: with services.greetd on, SSSD lets it use the card. Add a display manager with its own stack, such as sddm or lightdm. ssh.server adds sshd, without the card.";
         example = [
           "login"
-          "sshd"
           "sddm"
         ];
         type = lib.types.listOf lib.types.str;
@@ -302,6 +372,35 @@ in
         default = null;
         description = "The PEM CA certificate that signs the users' card certificates, which SSSD checks a card against at sign-in (join.enable). Null: caFile, when one CA signs both.";
         type = lib.types.nullOr (lib.types.either lib.types.path lib.types.str);
+      };
+    };
+    ssh = {
+      client = {
+        delegate = lib.mkOption {
+          default = false;
+          description = "Forward the TGT to the hosts of hostPatterns, so a session there reaches other services as the user. Tickets become forwardable, and the Kerberos library forwards one only to a host the KDC marks ok-as-delegate: those the server's delegation.hosts names. root on such a host can act as the user for the ticket's lifetime.";
+          type = lib.types.bool;
+        };
+        enable = lib.mkOption {
+          default = false;
+          description = "Sign in to the hosts of hostPatterns with the user's Kerberos ticket (GSS-API), with no key and no password. ssh and sshd come from openssh_gssapi.";
+          type = lib.types.bool;
+        };
+        hostPatterns = lib.mkOption {
+          default = [ "*.${lib.toLower cfg.realm}" ];
+          defaultText = lib.literalExpression ''[ "*.''${lib.toLower realm}" ]'';
+          description = "ssh_config Host patterns the ticket is offered to. The name connected to must be one the host's keytab holds (its FQDN in the realm, or one of its join.extraHostNames): krb5.conf does not canonicalise host names.";
+          example = [
+            "*.ad.example.com"
+            "*.tailnet-name.ts.net"
+          ];
+          type = lib.types.listOf lib.types.str;
+        };
+      };
+      server.enable = lib.mkOption {
+        default = false;
+        description = "Let domain users sign in over SSH with a Kerberos ticket (GSS-API), checked against the join's keytab. Password and keyboard-interactive sign-in are off by default. sshd joins the PAM services: home directories, and SSSD's access decision (join.allowGroups). Needs join.enable.";
+        type = lib.types.bool;
       };
     };
   };

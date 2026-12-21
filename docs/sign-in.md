@@ -2,8 +2,8 @@
 title: Smart cards and web sign-in
 description: Sign users in with a YubiKey or other PIV card, on their machines over Kerberos and on the web through authentik, with no password.
 order: 3
-tags: [pkinit, smart-card, yubikey, authentik, kerberos, spnego, passkeys, sssd, domain-join, oidc]
-updated: 2026-12-17
+tags: [pkinit, smart-card, yubikey, authentik, kerberos, spnego, passkeys, sssd, domain-join, oidc, ssh, delegation]
+updated: 2026-12-19
 ---
 
 With smart cards, a user's credential is a certificate on a PIV card such as a YubiKey, unlocked by its PIN. The account has no password. Three pieces carry that credential to everything the user signs in to:
@@ -90,22 +90,28 @@ services.samba-dc.authentik.ldap = {
 
 ### Apps that sign in through authentik
 
-`services.samba-dc.authentik.oidcApplications` declares the apps that sign their users in through authentik over OpenID Connect. Each gets an OAuth2 provider and an application of the same slug, open to every user:
+`services.samba-dc.authentik.oidcApplications` declares the apps that sign their users in through authentik over OpenID Connect. Each gets an OAuth2 provider and an application of the same slug, open to every user unless `allowGroups` names groups:
 
 ```nix
 services.samba-dc.authentik.oidcApplications.grafana = {
   name = "Grafana";
   redirectUris = [ "https://grafana.example.com/login/generic_oauth" ];
   secretFile = config.age.secrets.grafana-oidc.path; # the client secret, which the app has too
+  allowGroups = [ "staff" ]; # or [ ] for every user
 };
 ```
 
+This is the bridge from a machine's Kerberos ticket to the apps: the browser sends the ticket to authentik (SPNEGO), authentik opens its own session, and each app the user may use signs them in from that session over OpenID Connect, with no prompt. The app never sees the ticket.
+
 - The client id is the attribute name, and the redirect URIs are compared exactly.
-- The provider allows the authorization code grant, with or without PKCE, and refresh tokens. authentik issues a refresh token only when the app asks for the `offline_access` scope.
-- The scopes are `openid`, `email`, `profile` and `offline_access`. `profile` carries the user's groups, as `groups`, and its login, as `preferred_username`.
+- `allowGroups` lists groups from `services.samba-dc.server.groups`, which the LDAP source syncs. A user in none of them is refused at authorization and gets no code. The check is an expression policy on group names, bound to the application, so it holds before the first sync; with `allowGroups` empty the policy passes everyone, so emptying the list opens the app again.
+- The provider allows the authorization code grant, with or without PKCE, and refresh tokens. authentik issues a refresh token only when the app asks for the `offline_access` scope. `offlineAccess = false` takes both away: the app signs the user in again when its access token expires.
+- The scopes are `openid`, `email`, `profile` and, unless `offlineAccess` is off, `offline_access`. `profile` carries the user's groups, as `groups`, and its login, as `preferred_username`.
 - The issuer is per application: `https://<authentik>/application/o/<id>/`. The other endpoints are shared: `/application/o/authorize/`, `/application/o/token/` and `/application/o/userinfo/`.
 - Tokens are signed with authentik's self-signed key (RS256).
 - `secretFile` reaches authentik's worker through `LoadCredential`. Leave it `null` for a public client, such as a single-page app or a CLI, which uses PKCE and no secret.
+
+Each session lasts on its own terms. The Kerberos ticket's expiry does not end authentik's session, and a refresh token keeps an app's session going past both. Disabling a user on the DC reaches authentik at the LDAP source's next sync (every two hours, or when the source is saved): the user becomes inactive, and authentik then refuses its refresh tokens.
 
 ### Rotating the keytab
 
@@ -186,16 +192,64 @@ A lock screen that runs `login`'s stack, as Noctalia's does by default, asks for
 
 A typed password with a card in the reader counts as a wrong PIN. A YubiKey's PIV PIN locks after three wrong tries and needs the PUK to unlock.
 
+### SSH between domain machines
+
+With `ssh`, a user who holds a ticket signs in to another domain machine with no key, no password and no PIN. The card is read once, by `kinit`, on the machine in front of the user; the other machine checks the ticket with the keytab its join wrote.
+
+```nix
+# On the machines users sign in to:
+services.samba-dc.client = {
+  join = {
+    enable = true;
+    allowGroups = [ "staff" ];
+    extraHostNames = [ "desktop.tailnet-name.ts.net" ]; # other names it is reached by
+  };
+  ssh.server.enable = true;
+};
+
+# On the machines users sign in from:
+services.samba-dc.client.ssh.client = {
+  enable = true;
+  hostPatterns = [ "*.ad.example.com" "*.tailnet-name.ts.net" ];
+};
+```
+
+```sh
+kinit alice                      # the card's PIN, once
+ssh alice@desktop.ad.example.com # no prompt
+klist                            # host/desktop.ad.example.com@AD.EXAMPLE.COM
+```
+
+- `ssh.server` turns on sshd from `openssh_gssapi`, with GSS-API sign-in and with password and keyboard-interactive sign-in off. It adds `sshd` to the PAM services, for the home directory and the access decision, but not the card: the card is in the remote user's reader.
+- `ssh.client` offers the ticket to the hosts of `hostPatterns`. `krb5.conf` does not canonicalise names, so connect by a name the host's keytab holds: its FQDN in the realm, or one of its `join.extraHostNames`.
+- sshd accepts a ticket for any principal in `/etc/krb5.keytab`, which holds only the machine's own.
+- Who may sign in is SSSD's decision (`join.allowGroups`), at PAM's account stage. NixOS's own SSSD rule is `sufficient`, so a refusal would fall through to `pam_unix`, which passes a local account of the same name. The module adds a rule ahead of it that makes SSSD's refusal final for every PAM service of the join; a user SSSD does not know, such as a local administrator, goes on to `pam_unix` as before.
+
+**Over Tailscale.** The machines need the KDC: list it in `kdcs` by an address or name the tailnet reaches. A machine reached by its MagicDNS name needs that name in `join.extraHostNames` before it joins, so its computer account and keytab hold `host/<that name>`; or reach it by its AD name, resolved to its tailnet address (split DNS, or `networking.hosts`).
+
+**Delegation.** By default the TGT stays where `kinit` ran, so a session on the desktop cannot reach a third machine as the user. To let it, the DC names the machines it trusts, and the client asks to delegate:
+
+```nix
+services.samba-dc.server.delegation.hosts = [ "desktop" ]; # on the DC
+services.samba-dc.client.ssh.client.delegate = true;        # on the laptop
+```
+
+`delegate` makes tickets forwardable and sets `enforce_ok_as_delegate`: the Kerberos library forwards the TGT only to a host whose ticket the KDC marks ok-as-delegate, which it does for the computers of `delegation.hosts`. A host the DC does not trust gets no TGT, whatever the client's settings. sshd removes a forwarded TGT when the session ends. This is unconstrained delegation: root on a trusted machine can act as anyone signed in to it with a forwarded TGT, for the ticket's lifetime. A machine joins after the DC starts, so restart `samba-dc-delegation` after its join.
+
+**Revocation.** Disabling a user on the DC stops new tickets: a TGT taken before gets no ticket for another machine. A ticket already issued, and a session already open, last until they end. Removing the card ends nothing either; `kdestroy` does, so run it when the screen locks.
+
 ## Tested
 
-- `server-authentik` (VM): the DC exports the keytab with AES keys only, and authentik applies the blueprint. The LDAP source syncs a user, a disabled user (inactive) and a group, and not the Administrator. A user with a ticket from its certificate signs in over SPNEGO. With no ticket the answer is 401, and a principal with no authentik user gets no session. A confidential and a public OIDC application become providers. The SPNEGO-signed-in user runs the authorization code flow with PKCE for the confidential one; the token endpoint takes the secret from its file and refuses a wrong one, and userinfo has the user's login, mail and groups.
+- `server-authentik` (VM): the DC exports the keytab with AES keys only, and authentik applies the blueprint. The LDAP source syncs a user, a disabled user (inactive) and a group, and not the Administrator. A user with a ticket from its certificate signs in over SPNEGO. With no ticket the answer is 401, and a principal with no authentik user gets no session. A confidential and a public OIDC application become providers. The SPNEGO-signed-in user runs the authorization code flow with PKCE for the confidential one; the token endpoint takes the secret from its file and refuses a wrong one, and userinfo has the user's login, mail and groups. A staff-only application with `offlineAccess` off signs a staff member in with no refresh token; a user outside staff gets no code for it, and does get one for an open application. Once that user is disabled on the DC and the LDAP source has synced, its refresh token is refused.
 - `client-smartcard` (VM): with SoftHSM standing in for the card, `kinit testuser` with the PIN alone gives a ticket, and a wrong PIN gives none. `/etc/krb5.conf` and Chromium's policy say what they should.
 - `client-join` (VM): the DC grants a declared group the right to add machines. A member joins a machine with the PIN alone. SSSD resolves the user, its group, its home and its shell, and its mapping rule gives the DC's `altSecurityIdentities` value. The user signs in at the console with the card's PIN and gets a home directory and a ticket; a wrong PIN is refused. A scripted greeter speaks greetd's protocol as a graphical one does: greetd relays a secret "PIN" prompt, and the session it starts has a ticket.
-- `authentik-assertions` (evaluation): the module's rules and its unit wiring.
+- `client-ssh` (VM): a DC, a desktop and a laptop. Before the join, a local user passes PAM's account stage. A staff member joins the desktop with the card, and its keytab and computer account hold the extra host name. After the join, `samba-dc-delegation` trusts the desktop. At PAM's account stage a staff member and a local user pass, and a domain user outside staff is refused although a local account has its name. From the laptop, the staff member's `ssh` needs no prompt; its ticket for the desktop is marked ok-as-delegate, the session has a forwarded TGT, and sshd removes it at the end. With the desktop's trust removed, no TGT is forwarded, and the unit restores it. sshd offers no password sign-in. The outsider's ticket is refused. SSH by the extra name works. A TGT taken before the user is disabled gets no new ticket.
+- `client-assertions` (evaluation): the SSH and PAM wiring: sshd's settings and package, the access rule ahead of NixOS's in each stack, no card rule for sshd, forwardable tickets only with `delegate`, and `samba-dc-join`'s extra principals.
+- `authentik-assertions` (evaluation): the module's rules and its unit wiring, and each application's access policy and refresh-token settings in the blueprint.
 
 ## Not tested, and not built
 
-- Not tested: a passkey sign-in, which needs a browser and an authenticator; a physical card and `pcscd`; a real browser's Negotiate; a graphical greeter's or a lock screen's screen. The console and greetd's protocol are tested.
+- Not tested: a passkey sign-in, which needs a browser and an authenticator; a physical card and `pcscd`; a real browser's Negotiate; a graphical greeter's or a lock screen's screen; Tailscale itself (the test's "tailnet" name is a hosts entry). The console and greetd's protocol are tested.
 - With polkit on, `pcscd` lets only active sessions reach the reader, and SSSD reads the card before the session exists. The client module adds a polkit rule that lets any local process reach the reader; the card still needs its PIN. It is not tested, because SoftHSM stands in for the card.
 - Not built: signing in with the card and no user name (the display manager picks the user from the card), and sign-in while the DC is unreachable (`cache_credentials` is off, so the KDC checks the card at every sign-in).
 - authentik's Kerberos source is marked preview upstream. The blueprint is written for the authentik version authentik-nix pins (2026.8 when this was written).

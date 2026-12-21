@@ -65,6 +65,12 @@ basicConstraints = critical,CA:FALSE
 keyUsage = critical,digitalSignature
 extendedKeyUsage = clientAuth,1.3.6.1.4.1.311.20.2.2
 subjectAltName = otherName:1.3.6.1.4.1.311.20.2.3;UTF8:revokeduser@AD.EXAMPLE.COM
+
+[ client_outsider ]
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature
+extendedKeyUsage = clientAuth,1.3.6.1.4.1.311.20.2.2
+subjectAltName = otherName:1.3.6.1.4.1.311.20.2.3;UTF8:outsider@AD.EXAMPLE.COM
 CNF
 }
 
@@ -93,6 +99,8 @@ init() {
   # A second certificate for testuser's UPN. The reconciler maps only testuser.pem, so the KDC
   # must refuse this one ("No matching certificate mappings").
   issue second testuser-second client_testuser
+  # A user outside the staff group, for the tests of who may sign in (client-ssh, server-authentik).
+  issue outsider outsider client_outsider
   openssl ca -config "$dir/openssl.cnf" -keyfile "$dir/root.key" -cert "$dir/root.pem" \
     -gencrl -out "$dir/crl.pem"
 }

@@ -132,9 +132,13 @@
             inherit (inputs) authentik-nix;
             inherit pkgs checks;
           };
+          # The client module's SSH and PAM wiring, evaluated (tests/client-ssh.nix runs it).
+          client-assertions = import ./tests/client-assertions.nix { inherit pkgs checks; };
           # The client module: kinit with a PKCS#11 token (SoftHSM for the card) against a PKINIT DC.
           client-join = import ./tests/client-join.nix { inherit pkgs checks; };
           client-smartcard = import ./tests/client-smartcard.nix { inherit pkgs checks; };
+          # SSH between two domain machines with the user's ticket: delegation, access, revocation.
+          client-ssh = import ./tests/client-ssh.nix { inherit pkgs checks; };
           # The NixOS evaluation the server module needs: it is Linux only, and a darwin
           # evaluation of the NixOS options fails on packages that do not build there.
           no-secrets = import ./tests/no-secrets.nix { inherit pkgs checks; };

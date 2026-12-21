@@ -14,6 +14,11 @@
 #   - each of oidcApplications is a provider and an application: testuser's session runs the
 #     authorization code flow (with PKCE) for the confidential one, the token endpoint takes the
 #     secret from its file, and userinfo carries the user's name, mail and groups;
+#   - a staff-only application (allowGroups) with offlineAccess off signs testuser in with no
+#     refresh token; outsider, signed in over SPNEGO but not in staff, gets no code for it and
+#     does get one for the open application;
+#   - once outsider is disabled on the DC and the LDAP source has synced, its refresh token is
+#     refused;
 #   - with no ticket, SPNEGO answers 401; with the Administrator's ticket (no such authentik user,
 #     and no enrollment flow), no session is made.
 # Passkey sign-in needs a browser and an authenticator, and is not run here.
@@ -111,6 +116,12 @@ checks.nixosTest "server-authentik" {
                   secretFile = "/run/authentik-test/oidc-demo";
                 };
                 demo-cli.redirectUris = [ "http://localhost:8400/" ];
+                # For staff only, and with no refresh tokens.
+                restricted = {
+                  allowGroups = [ "staff" ];
+                  offlineAccess = false;
+                  redirectUris = [ "https://restricted.example.com/callback" ];
+                };
               };
             };
             server = {
@@ -131,6 +142,12 @@ checks.nixosTest "server-authentik" {
               };
               reconcile.enable = lib.mkForce true;
               users = {
+                outsider = {
+                  certificateFile = "/run/samba-test-pkinit/outsider.pem";
+                  gidNumber = 10003;
+                  mail = "outsider@example.com";
+                  uidNumber = 10003;
+                };
                 revokeduser = {
                   certificateFile = "/run/samba-test-pkinit/revokeduser.pem";
                   disabled = true;
@@ -276,6 +293,8 @@ checks.nixosTest "server-authentik" {
     copy_to_client("root.pem", "0644")
     copy_to_client("testuser.pem")
     copy_to_client("testuser.key")
+    copy_to_client("outsider.pem")
+    copy_to_client("outsider.key")
 
     def spnego_session(jar, ccache):
         """Run the SPNEGO source and then the flow it hands over to, as the flow interface does.
@@ -383,6 +402,90 @@ checks.nixosTest "server-authentik" {
         client.fail(
             f"curl -sf -u demo:wrong -d grant_type=refresh_token -d refresh_token={tokens['refresh_token']} "
             f"'{BASE}/application/o/token/'"
+        )
+
+    def code_flow(jar, client_id, redirect, secret=None):
+        """Run the authorization code flow with PKCE in the session of jar. Returns the token
+        endpoint's answer, or None when authentik issues no code (the application refused)."""
+        verifier = "samba-dc-test-pkce-verifier-0123456789-" + client_id.ljust(16, "x")
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+        params = urllib.parse.urlencode({
+            "client_id": client_id,
+            "response_type": "code",
+            "redirect_uri": redirect,
+            "scope": "openid profile email offline_access",
+            "state": "s2",
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+        })
+        to = client.succeed(
+            f"curl -s -b {jar} -c {jar} -o /dev/null -w '%{{redirect_url}}' '{BASE}/application/o/authorize/?{params}'"
+        ).strip()
+        for _ in range(5):
+            if not to or to.startswith(redirect):
+                break
+            parsed = urllib.parse.urlparse(to)
+            slug = parsed.path.rstrip("/").split("/")[-1]
+            query = urllib.parse.quote(parsed.query, safe="")
+            client.succeed(
+                f"curl -s -b {jar} -c {jar} -o /tmp/authz.json '{BASE}/api/v3/flows/executor/{slug}/?query={query}'"
+            )
+            step = json.loads(client.succeed("cat /tmp/authz.json"))
+            print(client_id, step.get("component"))
+            if step.get("component") != "xak-flow-redirect":
+                return None
+            to = step["to"]
+        if not to.startswith(redirect):
+            return None
+        answer = urllib.parse.parse_qs(urllib.parse.urlparse(to).query)
+        if "code" not in answer:
+            return None
+        auth = f"-u {client_id}:{secret}" if secret else f"-d client_id={client_id}"
+        return json.loads(client.succeed(
+            f"curl -sf {auth} -d grant_type=authorization_code -d code={answer['code'][0]} "
+            f"--data-urlencode redirect_uri={redirect} -d code_verifier={verifier} "
+            f"'{BASE}/application/o/token/'"
+        ))
+
+    def refresh(client_id, secret, token):
+        return client.execute(
+            f"curl -sf -u {client_id}:{secret} -d grant_type=refresh_token -d refresh_token={token} "
+            f"'{BASE}/application/o/token/'"
+        )[0] == 0
+
+    with subtest("a staff-only application signs testuser in, with no refresh token"):
+        app = api("/providers/oauth2/?client_id=restricted")["results"][0]
+        assert app["grant_types"] == ["authorization_code"], app
+        tokens = code_flow("/tmp/jar-testuser", "restricted", "https://restricted.example.com/callback")
+        assert tokens and tokens.get("access_token"), tokens
+        assert not tokens.get("refresh_token"), f"offlineAccess is off, yet: {tokens}"
+
+    with subtest("outsider signs in over SPNEGO, and only the open application lets it in"):
+        api_ready("/core/users/?username=outsider", ".results | length == 1")
+        client.succeed(
+            f"{KRB5} KRB5CCNAME=/tmp/krb5cc-outsider ${pkgs.heimdal}/bin/kinit "
+            f"--pk-user=FILE:{CLIENT}/outsider.pem,{CLIENT}/outsider.key outsider@{REALM} < /dev/null"
+        )
+        code, user = spnego_session("/tmp/jar-outsider", "/tmp/krb5cc-outsider")
+        assert user == "outsider", (code, user)
+        assert code_flow("/tmp/jar-outsider", "restricted", "https://restricted.example.com/callback") is None, (
+            "outsider is not in staff, yet got a code for the staff-only application"
+        )
+        outsider_tokens = code_flow("/tmp/jar-outsider", "demo", "https://app.example.com/callback", "${oidcSecret}")
+        assert outsider_tokens and outsider_tokens.get("refresh_token"), outsider_tokens
+        assert refresh("demo", "${oidcSecret}", outsider_tokens["refresh_token"])
+
+    # A disabled account becomes an inactive authentik user at the LDAP source's next sync, which
+    # saving the source starts. A refresh token issued before must then stop working.
+    with subtest("a refresh token stops working once its user is disabled"):
+        dc.succeed("samba-tool user disable outsider -H /var/lib/samba/private/sam.ldb")
+        dc.succeed(
+            f"curl -sf -X PATCH -H 'Authorization: Bearer {TOKEN}' -H 'Content-Type: application/json' "
+            f"-d '{{\"enabled\": true}}' '{API}/sources/ldap/samba-dc-ldap/'"
+        )
+        api_ready("/core/users/?username=outsider", ".results[0].is_active == false")
+        assert not refresh("demo", "${oidcSecret}", outsider_tokens["refresh_token"]), (
+            "authentik still refreshes the tokens of a deactivated user"
         )
 
     with subtest("no ticket: SPNEGO answers 401"):
