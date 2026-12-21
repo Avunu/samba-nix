@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.2.0](https://github.com/Avunu/samba-nix/compare/v1.1.0...v1.2.0) (2026-12-21)
+
+
+### Features
+
+* Kerberos SSH between domain machines, delegation trust, and OIDC access control ([#19](https://github.com/Avunu/samba-nix/issues/19)) ([57edf4a](https://github.com/Avunu/samba-nix/commit/57edf4a365cd5503df49239977cf522444edd96b))
+
+
+### Bug Fixes
+
+* **deps:** Bump devenv from `228d422` to `563b011` in the nix group ([#17](https://github.com/Avunu/samba-nix/issues/17)) ([8d5abda](https://github.com/Avunu/samba-nix/commit/8d5abda5488f907fcb6252a00b6d160db5b7c1b7))
+
 ## [1.1.0](https://github.com/Avunu/nixos-samba-dc/compare/v1.0.0...v1.1.0) (2026-12-18)
 
 
