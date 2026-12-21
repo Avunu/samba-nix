@@ -3,7 +3,7 @@ title: Getting started
 description: Add samba-nix to a NixOS host, give it an address, secrets and a certificate, and bring up a domain controller.
 order: 1
 tags: [quick-start, nixos, tls, secrets]
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 
 This page takes a NixOS host to a running domain controller. It assumes a Linux host with flakes enabled. The examples use the realm `AD.EXAMPLE.COM`, the NetBIOS name `EXAMPLE` and the DC name `dc1.ad.example.com`: replace them with your own.
@@ -120,7 +120,7 @@ services.samba-dc.server = {
 };
 ```
 
-- The realm is `domain.realm`, so each user's certificate needs the UPN `alice@AD.EXAMPLE.COM`, and its issuer must be in `caFile`.
+- Each user's certificate needs the UPN `alice@AD.EXAMPLE.COM`, or `alice@example.com` with `domain.upnSuffix = "example.com"` ([Users and groups](users-and-groups.md#signing-in-with-an-email-address)), and its issuer must be in `caFile`.
 - The KDC's certificate needs the KPKdc extended key usage and the `id-pkinit-san` name `krbtgt/AD.EXAMPLE.COM@AD.EXAMPLE.COM`. Heimdal clients refuse a certificate without either. A Let's Encrypt certificate has neither, so issue a separate one from your CA.
 - The DC checks these files before it starts, and refuses to start on a fault. The options are in [Options](options.md#pkinit).
 - The module needs `resetRight.scopeDn = null` with PKINIT on, so no bind account can set a password on a smart-card account.

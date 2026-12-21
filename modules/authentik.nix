@@ -54,6 +54,37 @@ let
       attrs:
         certificate_data: !File ${workerCredentials}/samba-dc-ldap-ca.pem
   '';
+  # With domain.upnSuffix, a user's authentik username is the UPN, <login>@<suffix>: the LDAP
+  # sync takes it from userPrincipalName, and the Kerberos source turns the ticket's principal
+  # into the same name, so SPNEGO still links to the synced user. A ticket asked for by the
+  # enterprise name (kinit -E login@suffix) may carry login\@suffix@REALM; both forms give the
+  # same username.
+  upnSuffix = server.domain.upnSuffix;
+  upnMappingEntries = lib.optionalString (upnSuffix != null) ''
+    - model: authentik_sources_ldap.ldapsourcepropertymapping
+      id: ldap-upn-username
+      identifiers:
+        name: "nixos-samba-dc: the UPN is the username"
+      attrs:
+        expression: |
+          value = ldap.get("userPrincipalName")
+          if isinstance(value, (list, tuple)):
+              value = value[0] if value else None
+          if not value:
+              return {}
+          return {"username": str(value).lower()}
+    - model: authentik_sources_kerberos.kerberossourcepropertymapping
+      id: kerberos-upn-username
+      identifiers:
+        name: "nixos-samba-dc: the principal's UPN is the username"
+      attrs:
+        expression: |
+          localpart, _ = principal.rsplit("@", 1)
+          login = localpart.replace("\\@", "@").split("@", 1)[0]
+          return {"username": f"{login.lower()}@${upnSuffix}"}
+  '';
+  ldapUpnMapping = lib.optionalString (upnSuffix != null) "- !KeyOf ldap-upn-username";
+  kerberosUpnMapping = lib.optionalString (upnSuffix != null) "- !KeyOf kerberos-upn-username";
   ldapPeerCertificate = lib.optionalString (cfg.ldap.caFile != null) ''
     peer_certificate: !KeyOf ldap-ca
   '';
@@ -228,6 +259,7 @@ let
           if isinstance(value, (list, tuple)):
               value = value[0] if value else 0
           return {"is_active": not (int(value or 0) & 2)}
+    ${lib.removeSuffix "\n" upnMappingEntries}
 
     - model: authentik_sources_ldap.ldapsource
       id: ldap
@@ -260,6 +292,7 @@ let
           - !Find [authentik_sources_ldap.ldapsourcepropertymapping, [managed, goauthentik.io/sources/ldap/ms-samaccountname]]
           - !Find [authentik_sources_ldap.ldapsourcepropertymapping, [managed, goauthentik.io/sources/ldap/ms-userprincipalname]]
           - !KeyOf ldap-active
+          ${ldapUpnMapping}
         group_property_mappings:
           - !Find [authentik_sources_ldap.ldapsourcepropertymapping, [managed, goauthentik.io/sources/ldap/default-name]]
 
@@ -293,6 +326,7 @@ let
         user_property_mappings:
           - !Find [authentik_sources_kerberos.kerberossourcepropertymapping, [managed, goauthentik.io/sources/kerberos/user/default/ignore-other-realms]]
           - !Find [authentik_sources_kerberos.kerberossourcepropertymapping, [managed, goauthentik.io/sources/kerberos/user/default/ignore-system-principals]]
+          ${kerberosUpnMapping}
 
     # Passkey setup: a discoverable credential with user verification, so a passkey alone is a
     # sign-in. Offered under the user's MFA devices.

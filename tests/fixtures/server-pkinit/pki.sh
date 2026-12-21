@@ -7,6 +7,8 @@
 # root, and it is the issuer of every user certificate (the reconciler's U8 check).
 
 mode=${1:-init}
+# The domain of the users' UPNs: the realm, or a test's UPN suffix (server-authentik's example.com).
+upn_domain=${SAMBA_TEST_UPN_DOMAIN:-AD.EXAMPLE.COM}
 dir=/run/samba-test-pkinit
 ca="$dir/ca"
 umask 077
@@ -58,19 +60,19 @@ second = GeneralString:AD.EXAMPLE.COM
 basicConstraints = critical,CA:FALSE
 keyUsage = critical,digitalSignature
 extendedKeyUsage = clientAuth,1.3.6.1.4.1.311.20.2.2
-subjectAltName = otherName:1.3.6.1.4.1.311.20.2.3;UTF8:testuser@AD.EXAMPLE.COM
+subjectAltName = otherName:1.3.6.1.4.1.311.20.2.3;UTF8:testuser@$upn_domain
 
 [ client_revokeduser ]
 basicConstraints = critical,CA:FALSE
 keyUsage = critical,digitalSignature
 extendedKeyUsage = clientAuth,1.3.6.1.4.1.311.20.2.2
-subjectAltName = otherName:1.3.6.1.4.1.311.20.2.3;UTF8:revokeduser@AD.EXAMPLE.COM
+subjectAltName = otherName:1.3.6.1.4.1.311.20.2.3;UTF8:revokeduser@$upn_domain
 
 [ client_outsider ]
 basicConstraints = critical,CA:FALSE
 keyUsage = critical,digitalSignature
 extendedKeyUsage = clientAuth,1.3.6.1.4.1.311.20.2.2
-subjectAltName = otherName:1.3.6.1.4.1.311.20.2.3;UTF8:outsider@AD.EXAMPLE.COM
+subjectAltName = otherName:1.3.6.1.4.1.311.20.2.3;UTF8:outsider@$upn_domain
 CNF
 }
 

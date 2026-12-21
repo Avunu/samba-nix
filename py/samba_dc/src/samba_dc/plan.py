@@ -1,7 +1,7 @@
 """Plan the changes that bring the live directory to the declared one.
 
 Pure: it reads a Config and a Directory and returns Changes, and writes nothing. The
-applier runs the list in order: the OU, then group attributes and creates, then user
+applier runs the list in order: the OU and the forest's UPN suffix, then group attributes and creates, then user
 attributes and creates, then group members, then memberUid. A member refers to a user
 that an earlier create in the same list makes, so the order is load-bearing.
 
@@ -35,6 +35,7 @@ def plan(
     refused = _refused_new_users(config, live, mappings)
     changes: list[Change] = []
     changes.extend(_plan_ou(config, live))
+    changes.extend(_plan_upn_suffix(config, live))
     for group in config.groups:
         changes.extend(_plan_group(config, live, group))
     for user in config.users:
@@ -62,6 +63,15 @@ def _plan_ou(config: Config, live: Directory) -> list[Change]:
     if norm_dn(config.users_ou) in live.ous:
         return []
     return [Change("create", "ou", config.users_ou, config.users_ou)]
+
+
+def _plan_upn_suffix(config: Config, live: Directory) -> list[Change]:
+    """The declared UPN suffix, added to the forest's list. Add-only: another is kept."""
+    suffix = config.upn_suffix
+    if suffix is None or suffix in live.upn_suffixes:
+        return []
+    dn = config.partitions_dn()
+    return [Change("add", "partitions", dn, dn, attribute="uPNSuffixes", new=[suffix])]
 
 
 def _plan_group(config: Config, live: Directory, group: Group) -> list[Change]:
@@ -101,6 +111,9 @@ def _plan_user(
         "uidNumber": user.uid_number,
         "unixHomeDirectory": user.unix_home,
     }
+    upn = config.upn(user.name)
+    if upn is not None:
+        wanted["userPrincipalName"] = upn
     # A user with an accepted certificate logs on with it alone: the flag, and one mapping
     # that replaces whatever altSecurityIdentities held.
     certified = user.name in mappings
@@ -128,6 +141,8 @@ def _plan_user(
         "uidNumber": current.uid_number,
         "unixHomeDirectory": current.unix_home,
     }
+    if upn is not None:
+        actual["userPrincipalName"] = current.upn
     if certified:
         actual["altSecurityIdentities"] = sorted(current.alt_security_identities)
         actual["smartCardRequired"] = current.smart_card_required

@@ -3,7 +3,7 @@ title: Options
 description: Every option of the server, authentik and client modules, with its default.
 order: 5
 tags: [reference, options]
-updated: 2026-12-17
+updated: 2026-12-21
 ---
 
 The server's options are under `services.samba-dc.server`; the authentik and client modules' are listed at the end. Options marked "fixed at provision" are read only when the domain is first created.
@@ -17,6 +17,7 @@ The server's options are under `services.samba-dc.server`; the authentik and cli
 | `domain.netbiosName` | required | The NetBIOS domain name, such as `EXAMPLE`. Fixed at provision. |
 | `domain.functionLevel` | `"2016"` | The domain functional level. Fixed at provision. |
 | `domain.baseSchema` | `"2019"` | The AD base schema. Fixed at provision. |
+| `domain.upnSuffix` | `null` | An alternative UPN suffix, such as `example.com`: users sign in as `<login>@<suffix>`, their email address when it matches, while the realm stays `domain.realm`. The reconciler adds it to the forest's `uPNSuffixes` and gives every declared user that UPN; under PKINIT each certificate must name it, and authentik's usernames are the UPN. `null` leaves each UPN as Samba made it, `<login>@<the realm in lower case>`. See [Users and groups](users-and-groups.md#signing-in-with-an-email-address). |
 | `domain.usersOu` | `"OU=Staff,<base DN>"` | Where users are created. Must lie under the base DN. |
 | `hostIp` | required | The DC's address. Samba binds to it alone; the host must already have it. |
 | `hostName` | `"dc1"` | The DC's host name, so its DNS name is `dc1.<realm in lower case>`. |
@@ -104,7 +105,7 @@ The start check (`samba-dc-pkinit-check`, run before the DC starts) refuses a mi
 | `displayName` | the login | The display name, also written to `gecos`. |
 | `loginShell` | `"/bin/bash"` | The POSIX login shell. |
 | `unixHome` | `"/home/<login>"` | The POSIX home directory. |
-| `certificateFile` | `null` | The user's smart-card certificate: a PEM file outside the Nix store, read by the reconciler on each run. Its UPN must be `<login>@<realm>`, and it needs the clientAuth and smart-card logon extended key usages and an RSA key of 2048 bits or more. Required when `pkinit.enable` is on; must be `null` when it is off. |
+| `certificateFile` | `null` | The user's smart-card certificate: a PEM file outside the Nix store, read by the reconciler on each run. Its UPN must be `<login>@<realm>`, or `<login>@<domain.upnSuffix>` with a suffix, and it needs the clientAuth and smart-card logon extended key usages and an RSA key of 2048 bits or more. Required when `pkinit.enable` is on; must be `null` when it is off. |
 | `disabled` | `false` | Disable the account. |
 
 ## Groups

@@ -246,7 +246,7 @@ class CertificateChecksTest(unittest.TestCase):
         crl: x509.CertificateRevocationList | None = None,
     ) -> str:
         path = write_pem(self.path, "user.pem", cert)
-        return read_user_certificate(path, login, REALM, NOW, crl).mapping
+        return read_user_certificate(path, f"{login}@{REALM}", NOW, crl).mapping
 
     def refused(self, cert: x509.Certificate, message: str, **kwargs: Any) -> None:
         with self.assertRaisesRegex(CertificateError, message):
@@ -265,11 +265,11 @@ class CertificateChecksTest(unittest.TestCase):
         path = self.path / "junk.pem"
         path.write_text("not a certificate\n", encoding="utf-8")
         with self.assertRaisesRegex(CertificateError, "is not a certificate"):
-            read_user_certificate(path, "alice", REALM, NOW, None)
+            read_user_certificate(path, f"alice@{REALM}", NOW, None)
 
     def test_u1_a_missing_file_is_refused(self) -> None:
         with self.assertRaisesRegex(CertificateError, "cannot be read"):
-            read_user_certificate(self.path / "absent.pem", "alice", REALM, NOW, None)
+            read_user_certificate(self.path / "absent.pem", f"alice@{REALM}", NOW, None)
 
     def test_u2_an_expired_certificate_is_refused(self) -> None:
         cert = self.pki.user(
@@ -379,6 +379,44 @@ class ReadAllTest(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertIn("users.bob.certificateFile", errors[0])
         self.assertIn("is not valid now", errors[0])
+
+    def test_with_a_upn_suffix_the_certificate_names_the_suffix(self) -> None:
+        pki = Pki()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            suffixed = write_pem(
+                root, "alice.pem", pki.user("alice", upn="alice@example.com")
+            )
+            realm = write_pem(root, "bob.pem", pki.user("bob"))
+            data: dict[str, Any] = {
+                "schema": 1,
+                "baseDn": "DC=ad,DC=example,DC=com",
+                "usersOu": "OU=Staff,DC=ad,DC=example,DC=com",
+                "groups": [],
+                "pkinit": {"realm": REALM},
+                "upnSuffix": "example.com",
+                "users": [
+                    {
+                        "name": name,
+                        "displayName": name,
+                        "mail": f"{name}@example.com",
+                        "uidNumber": 10001 + index,
+                        "gidNumber": 10001 + index,
+                        "loginShell": "/bin/bash",
+                        "unixHome": f"/home/{name}",
+                        "groups": [],
+                        "disabled": False,
+                        "certificateFile": str(path),
+                    }
+                    for index, (name, path) in enumerate(
+                        [("alice", suffixed), ("bob", realm)]
+                    )
+                ],
+            }
+            mappings, errors = read_all(parse_config(data), NOW)
+        self.assertEqual(list(mappings), ["alice"])
+        self.assertEqual(len(errors), 1)
+        self.assertIn(f"UPN is bob@{REALM}, expected bob@example.com", errors[0])
 
 
 if __name__ == "__main__":

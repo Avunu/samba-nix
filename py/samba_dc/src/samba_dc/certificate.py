@@ -112,15 +112,15 @@ def mapping_value(cert: x509.Certificate) -> str:
 
 def read_user_certificate(
     path: Path,
-    login: str,
-    realm: str,
+    upn: str,
     now: datetime.datetime,
     crl: x509.CertificateRevocationList | None,
 ) -> UserCertificate:
     """Read and check one user's certificate (U1 to U9). Raises CertificateError on a refusal.
 
-    `realm` is the Kerberos realm, upper case; the UPN must be `login@realm`, compared without
-    case, as AD compares UPNs. `crl` is the revocation list the KDC reads, or None when none is
+    `upn` is the UPN the certificate must carry: `<login>@<REALM>`, or `<login>@<upnSuffix>`
+    with a declared suffix. It is compared without case, as AD compares UPNs. `crl` is the
+    revocation list the KDC reads, or None when none is
     configured.
     """
     try:
@@ -144,9 +144,9 @@ def read_user_certificate(
             "lacks the clientAuth or smart-card logon extended key usage"
         )
 
-    expected = f"{login}@{realm}"
+    expected = upn
     found = _upns(cert)
-    if [upn.lower() for upn in found] != [expected.lower()]:  # U5
+    if [name.lower() for name in found] != [expected.lower()]:  # U5
         shown = ", ".join(found) if found else "none"
         raise CertificateError(f"UPN is {shown}, expected {expected}")
 
@@ -197,8 +197,7 @@ def read_all(
         try:
             certificate = read_user_certificate(
                 Path(user.certificate_file),
-                user.name,
-                config.pkinit.realm.upper(),
+                config.upn(user.name) or f"{user.name}@{config.pkinit.realm.upper()}",
                 now,
                 crl,
             )
