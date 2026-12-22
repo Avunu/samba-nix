@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.3.0](https://github.com/Avunu/samba-nix/compare/v1.2.0...v1.3.0) (2026-12-22)
+
+
+### Features
+
+* sign in with an email address: domain.upnSuffix ([#21](https://github.com/Avunu/samba-nix/issues/21)) ([a5d47d7](https://github.com/Avunu/samba-nix/commit/a5d47d76002849f641cbeee132b1746c8aa7ab55))
+
+
+### Bug Fixes
+
+* **deps:** Bump devenv from `563b011` to `f3e5d21` in the nix group ([#24](https://github.com/Avunu/samba-nix/issues/24)) ([f516ff3](https://github.com/Avunu/samba-nix/commit/f516ff360e0f0cb3af1a2806ef0ffb2345745022))
+
 ## [1.2.0](https://github.com/Avunu/samba-nix/compare/v1.1.0...v1.2.0) (2026-12-21)
 
 
