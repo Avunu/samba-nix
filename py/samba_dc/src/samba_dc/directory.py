@@ -50,6 +50,7 @@ USER_ATTRIBUTES = [
     "loginShell",
     "unixHomeDirectory",
     "gecos",
+    "userPrincipalName",
     "userAccountControl",
     "altSecurityIdentities",
 ]
@@ -80,7 +81,7 @@ def connect(smb_conf: str | None, url: str | None) -> SamDB:
 
 
 def read_directory(db: SamDB, base_dn: str) -> Directory:
-    """Everything under the base DN that the reconciler manages, read in three searches."""
+    """Everything under the base DN that the reconciler manages, read in four searches."""
     ous = frozenset(
         norm_dn(str(msg.dn))
         for msg in db.search(
@@ -114,6 +115,7 @@ def read_directory(db: SamDB, base_dn: str) -> Directory:
             login_shell=_value(msg, "loginShell"),
             unix_home=_value(msg, "unixHomeDirectory"),
             gecos=_value(msg, "gecos"),
+            upn=_value(msg, "userPrincipalName"),
             alt_security_identities=tuple(
                 sorted(_values(msg, "altSecurityIdentities"))
             ),
@@ -138,7 +140,16 @@ def read_directory(db: SamDB, base_dn: str) -> Directory:
             member_uids=tuple(sorted(_values(msg, "memberUid"))),
         )
 
-    return Directory(ous=ous, users=users, groups=groups)
+    partitions = db.search(
+        base=f"CN=Partitions,CN=Configuration,{base_dn}",
+        scope=ldb.SCOPE_BASE,
+        attrs=["uPNSuffixes"],
+    )
+    upn_suffixes = frozenset(
+        suffix.lower() for msg in partitions for suffix in _values(msg, "uPNSuffixes")
+    )
+
+    return Directory(ous=ous, users=users, groups=groups, upn_suffixes=upn_suffixes)
 
 
 class Applier:
@@ -166,6 +177,12 @@ class Applier:
                 raise ValueError(f"cannot create a {change.kind}")
         elif change.action == "set":
             self._set(change)
+        elif change.action == "add" and change.kind == "partitions":
+            # Add-only: a suffix the declaration does not name is kept.
+            if change.attribute is None:
+                raise ValueError("an add to the partitions needs an attribute")
+            values = [_str_value(item) for item in _list(change.new)]
+            self._modify(change.dn, change.attribute, values, ldb.FLAG_MOD_ADD)
         elif change.action == "add":
             self._add_members(change)
         else:
@@ -195,6 +212,11 @@ class Applier:
         )
         self._user_dns[change.name] = change.dn
         self._replace(change.dn, "displayName", _str_value(attrs["displayName"]))
+        # newuser gives the user <login>@<DNS domain>; a declared suffix replaces it.
+        if "userPrincipalName" in attrs:
+            self._replace(
+                change.dn, "userPrincipalName", _str_value(attrs["userPrincipalName"])
+            )
         if attrs["disabled"] is True:
             self._write_uac(change.dn, UF_ACCOUNTDISABLE, on=True)
         if "altSecurityIdentities" in attrs:

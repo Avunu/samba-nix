@@ -10,7 +10,10 @@
 #     the passkey stage on its identification stage;
 #   - the LDAP source syncs testuser and the staff group, and syncs revokeduser (disabled in the
 #     declaration) as an inactive user. Administrator, which has no uidNumber, is not synced;
-#   - testuser, with a PKINIT ticket from its certificate, signs in over SPNEGO and is testuser;
+#   - with domain.upnSuffix = "example.com", every synced username is the UPN (testuser@example.com);
+#   - testuser, with a PKINIT ticket from its certificate, signs in over SPNEGO and is
+#     testuser@example.com, and so it is with a ticket asked for by that enterprise name;
+#   - the DC lists example.com in the forest's uPNSuffixes and gives testuser that UPN;
 #   - each of oidcApplications is a provider and an application: testuser's session runs the
 #     authorization code flow (with PKCE) for the confidential one, the token endpoint takes the
 #     secret from its file, and userinfo carries the user's name, mail and groups;
@@ -130,6 +133,7 @@ checks.nixosTest "server-authentik" {
                 enable = true;
                 hostName = "auth.example.com";
               };
+              domain.upnSuffix = "example.com";
               groups.staff = {
                 gidNumber = 10100;
                 members = [ "testuser" ];
@@ -194,6 +198,8 @@ checks.nixosTest "server-authentik" {
             description = "Test-only PKI: a root CA, the KDC and user certificates";
             requiredBy = [ "samba-dc.service" ];
             serviceConfig = {
+              # The users sign in as <login>@example.com (domain.upnSuffix), so their certificates name it.
+              Environment = "SAMBA_TEST_UPN_DOMAIN=example.com";
               ExecStart = "${pki}/bin/samba-test-pki init";
               RemainAfterExit = true;
               Type = "oneshot";
@@ -270,18 +276,18 @@ checks.nixosTest "server-authentik" {
         assert blueprints and all(b["status"] == "successful" for b in blueprints), blueprints
 
     with subtest("the LDAP source syncs the declared users and groups"):
-        api_ready("/core/users/?username=testuser", ".results | length == 1")
-        api_ready("/core/users/?username=revokeduser", ".results | length == 1")
-        testuser = api("/core/users/?username=testuser")["results"][0]
+        api_ready("/core/users/?username=testuser@example.com", ".results | length == 1")
+        api_ready("/core/users/?username=revokeduser@example.com", ".results | length == 1")
+        testuser = api("/core/users/?username=testuser@example.com")["results"][0]
         assert testuser["is_active"], testuser
         assert testuser["email"] == "testuser@example.com", testuser
-        revoked = api("/core/users/?username=revokeduser")["results"][0]
+        revoked = api("/core/users/?username=revokeduser@example.com")["results"][0]
         assert not revoked["is_active"], f"a disabled account was synced as active: {revoked}"
         assert api("/core/users/?username=Administrator")["results"] == [], "Administrator was synced"
         # Memberships sync in their own task, after the groups: wait for them, not just the group.
         api_ready(
             "/core/groups/?name=staff&include_users=true",
-            '[.results[0].users_obj[]?.username] == ["testuser"]',
+            '[.results[0].users_obj[]?.username] == ["testuser@example.com"]',
         )
 
     # The client's root CA and testuser's certificate and key, through the test driver.
@@ -335,7 +341,27 @@ checks.nixosTest "server-authentik" {
         )
         code, user = spnego_session("/tmp/jar-testuser", "/tmp/krb5cc-testuser")
         assert code == "200", f"SPNEGO answered {code}"
-        assert user == "testuser", f"the session belongs to {user}"
+        assert user == "testuser@example.com", f"the session belongs to {user}"
+
+    with subtest("the DC lists the UPN suffix and gives each user its UPN"):
+        suffixes = dc.succeed(
+            "ldbsearch -H /var/lib/samba/private/sam.ldb -b CN=Partitions,CN=Configuration,DC=ad,DC=example,DC=com "
+            "-s base uPNSuffixes"
+        )
+        assert "uPNSuffixes: example.com" in suffixes, suffixes
+        upn = dc.succeed(
+            "samba-tool user show testuser --attributes=userPrincipalName -H /var/lib/samba/private/sam.ldb"
+        )
+        assert "userPrincipalName: testuser@example.com" in upn, upn
+
+    with subtest("testuser signs in by its email address, an enterprise name, and is the same user"):
+        client.succeed(
+            f"{KRB5} KRB5CCNAME=/tmp/krb5cc-enterprise ${pkgs.heimdal}/bin/kinit --enterprise "
+            f"--pk-user=FILE:{CLIENT}/testuser.pem,{CLIENT}/testuser.key testuser@example.com < /dev/null"
+        )
+        code, user = spnego_session("/tmp/jar-enterprise", "/tmp/krb5cc-enterprise")
+        assert code == "200", f"SPNEGO answered {code}"
+        assert user == "testuser@example.com", f"the session belongs to {user}"
 
     with subtest("authentik has a provider and an application for each OIDC application"):
         demo = api("/providers/oauth2/?client_id=demo")["results"]
@@ -395,7 +421,7 @@ checks.nixosTest "server-authentik" {
         info = json.loads(client.succeed(
             f"curl -sf -H 'Authorization: Bearer {tokens['access_token']}' '{BASE}/application/o/userinfo/'"
         ))
-        assert info["preferred_username"] == "testuser", info
+        assert info["preferred_username"] == "testuser@example.com", info
         assert info["email"] == "testuser@example.com", info
         assert "staff" in info["groups"], info
         # The secret is checked: a wrong one gets no token.
@@ -461,13 +487,13 @@ checks.nixosTest "server-authentik" {
         assert not tokens.get("refresh_token"), f"offlineAccess is off, yet: {tokens}"
 
     with subtest("outsider signs in over SPNEGO, and only the open application lets it in"):
-        api_ready("/core/users/?username=outsider", ".results | length == 1")
+        api_ready("/core/users/?username=outsider@example.com", ".results | length == 1")
         client.succeed(
             f"{KRB5} KRB5CCNAME=/tmp/krb5cc-outsider ${pkgs.heimdal}/bin/kinit "
             f"--pk-user=FILE:{CLIENT}/outsider.pem,{CLIENT}/outsider.key outsider@{REALM} < /dev/null"
         )
         code, user = spnego_session("/tmp/jar-outsider", "/tmp/krb5cc-outsider")
-        assert user == "outsider", (code, user)
+        assert user == "outsider@example.com", (code, user)
         assert code_flow("/tmp/jar-outsider", "restricted", "https://restricted.example.com/callback") is None, (
             "outsider is not in staff, yet got a code for the staff-only application"
         )
@@ -483,7 +509,7 @@ checks.nixosTest "server-authentik" {
             f"curl -sf -X PATCH -H 'Authorization: Bearer {TOKEN}' -H 'Content-Type: application/json' "
             f"-d '{{\"enabled\": true}}' '{API}/sources/ldap/samba-dc-ldap/'"
         )
-        api_ready("/core/users/?username=outsider", ".results[0].is_active == false")
+        api_ready("/core/users/?username=outsider@example.com", ".results[0].is_active == false")
         assert not refresh("demo", "${oidcSecret}", outsider_tokens["refresh_token"]), (
             "authentik still refreshes the tokens of a deactivated user"
         )

@@ -109,8 +109,9 @@ let
   # The declared directory, in the shape the reconciler reads. Groups
   # and users are in name order, because attribute sets iterate in that order. Membership
   # is declared on the group or on the user; the reconciler takes the union.
-  # The optional keys are emitted only when set, so with PKINIT off the file is unchanged. The realm
-  # is domain.realm, the one realm option: the reconciler checks each certificate's UPN against it.
+  # The optional keys are emitted only when set, so with PKINIT off and no UPN suffix the file is
+  # unchanged. Each certificate's UPN must be <login>@<upnSuffix>, or <login>@<domain.realm>
+  # without a suffix.
   reconcileConfig = pkgs.writeText "samba-dc-reconcile.json" (
     builtins.toJSON (
       {
@@ -141,6 +142,9 @@ let
           }
         ) cfg.users;
         usersOu = cfg.domain.usersOu;
+      }
+      // lib.optionalAttrs (cfg.domain.upnSuffix != null) {
+        inherit (cfg.domain) upnSuffix;
       }
       // lib.optionalAttrs cfg.pkinit.enable {
         pkinit = {
@@ -780,6 +784,14 @@ in
         message = "services.samba-dc.server.domain.usersOu must lie under the base DN ${baseDn}";
       }
       {
+        assertion =
+          cfg.domain.upnSuffix == null
+          ||
+            builtins.match "[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+" cfg.domain.upnSuffix
+            != null;
+        message = "services.samba-dc.server.domain.upnSuffix must be a DNS name of two labels or more, in lower case, such as example.com";
+      }
+      {
         # Strictly under the base DN: a scope at the base itself would reach every account,
         # admins included, because Samba has no AdminSDHolder.
         assertion =
@@ -1110,6 +1122,12 @@ in
       realm = lib.mkOption {
         description = "The Kerberos realm, for example AD.EXAMPLE.COM. Fixed at provision.";
         type = lib.types.str;
+      };
+      upnSuffix = lib.mkOption {
+        default = null;
+        description = "An alternative UPN suffix, such as example.com, so users sign in as <login>@<suffix> (their email address, when it matches) while the realm stays domain.realm. The reconciler adds it to the forest's uPNSuffixes and gives every declared user the UPN <login>@<suffix>; under PKINIT, each certificate's UPN must name it. null leaves each user with the UPN Samba gave it, <login>@<the realm in lower case>.";
+        example = "example.com";
+        type = lib.types.nullOr lib.types.str;
       };
       usersOu = lib.mkOption {
         default = "OU=Staff,${baseDn}";

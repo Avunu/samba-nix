@@ -35,6 +35,8 @@ class LiveUser:
     login_shell: str | None = None
     unix_home: str | None = None
     gecos: str | None = None
+    # userPrincipalName. The reconciler writes it only when a UPN suffix is declared.
+    upn: str | None = None
     # The X509 mappings in altSecurityIdentities. Only the reconciler writes them.
     alt_security_identities: tuple[str, ...] = ()
 
@@ -66,6 +68,8 @@ class Directory:
     ous: frozenset[str] = frozenset()
     users: dict[str, LiveUser] = field(default_factory=dict)
     groups: dict[str, LiveGroup] = field(default_factory=dict)
+    # The forest's alternative UPN suffixes (uPNSuffixes on the Partitions container), lower case.
+    upn_suffixes: frozenset[str] = frozenset()
 
     def users_by_dn(self) -> Mapping[str, LiveUser]:
         """Users keyed by normalised DN, for turning member DNs back into logins."""
@@ -77,7 +81,7 @@ class Change:
     """One planned write, or one write made.
 
     action  "create" (an object), "set" (one attribute), or "add" (group members)
-    kind    "ou", "user" or "group"
+    kind    "ou", "user", "group", or "partitions" (the forest's UPN suffixes)
     name    the login or group name, or the OU's DN for an "ou"
     dn      the object's DN, as it is or will be
     attribute  the LDAP attribute for "set" and "add", otherwise None

@@ -30,6 +30,10 @@ DC_BASE_PATTERN = re.compile(r"DC=[^,=\s]+(?:,DC=[^,=\s]+)*", re.IGNORECASE)
 OU_RDN_PATTERN = re.compile(r"OU=[^,=\s]+(?:,OU=[^,=\s]+)*", re.IGNORECASE)
 # A Kerberos realm: dot-separated labels, as Nix's domain.realm is written.
 REALM_PATTERN = re.compile(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*")
+# A UPN suffix: a DNS name of two labels or more, written in lower case.
+UPN_SUFFIX_PATTERN = re.compile(
+    r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+"
+)
 # An absolute path with no comma and no whitespace (the FILE: keystore splits on commas).
 PATH_PATTERN = re.compile(r"/[^,\s]+")
 
@@ -38,8 +42,9 @@ ID_MIN = 1
 ID_MAX = 4294967294
 
 TOP_FIELDS = frozenset({"schema", "baseDn", "usersOu", "groups", "users"})
-# Present only when services.samba-dc.server.pkinit.enable is on.
-TOP_OPTIONAL = frozenset({"pkinit"})
+# pkinit is present only when services.samba-dc.server.pkinit.enable is on, upnSuffix only
+# when domain.upnSuffix is set.
+TOP_OPTIONAL = frozenset({"pkinit", "upnSuffix"})
 PKINIT_FIELDS = frozenset({"realm"})
 PKINIT_OPTIONAL = frozenset({"revocationList"})
 GROUP_FIELDS = frozenset({"name", "description", "gidNumber", "members"})
@@ -103,13 +108,23 @@ class User:
 @dataclass(frozen=True)
 class Config:
     """The validated declaration. Groups and users are sorted by name. `pkinit` is None when
-    PKINIT is off."""
+    PKINIT is off. `upn_suffix` is the alternative UPN suffix every user signs in with, or
+    None, which leaves each user's UPN as Samba made it."""
 
     base_dn: str
     users_ou: str
     groups: tuple[Group, ...]
     users: tuple[User, ...]
     pkinit: Pkinit | None = None
+    upn_suffix: str | None = None
+
+    def upn(self, name: str) -> str | None:
+        """The UPN the reconciler gives a user, or None when it does not manage UPNs."""
+        return None if self.upn_suffix is None else f"{name}@{self.upn_suffix}"
+
+    def partitions_dn(self) -> str:
+        """The forest's Partitions container, whose uPNSuffixes lists the alternative suffixes."""
+        return f"CN=Partitions,CN=Configuration,{self.base_dn}"
 
     def user_dn(self, name: str) -> str:
         """The DN a user is created under. Used only when the user does not exist yet."""
@@ -157,6 +172,11 @@ def parse_config(data: object) -> Config:
     users_ou = _text(top["usersOu"], "usersOu")
     _check_users_ou(users_ou, base_dn)
     pkinit = _pkinit(top["pkinit"], "pkinit") if "pkinit" in top else None
+    upn_suffix = (
+        _text(top["upnSuffix"], "upnSuffix", pattern=UPN_SUFFIX_PATTERN)
+        if "upnSuffix" in top
+        else None
+    )
 
     groups = [
         _group(item, f"groups[{index}]")
@@ -203,6 +223,7 @@ def parse_config(data: object) -> Config:
         groups=tuple(sorted(groups, key=lambda group: group.name)),
         users=tuple(sorted(users, key=lambda user: user.name)),
         pkinit=pkinit,
+        upn_suffix=upn_suffix,
     )
 
 

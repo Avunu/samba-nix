@@ -2,8 +2,8 @@
 title: Users and groups
 description: Declare staff accounts and POSIX groups, give users a first password, and know what the reconciler changes and what it leaves alone.
 order: 2
-tags: [users, groups, reconciler, posix]
-updated: 2026-12-15
+tags: [users, groups, reconciler, posix, upn]
+updated: 2026-12-21
 ---
 
 Users and groups are declared in `services.samba-dc.server.users` and `.groups`. After the DC starts, `samba-dc-reconcile` makes the directory match: it creates what is missing and corrects the attributes that differ. It runs at boot and whenever a rebuild changes the declared accounts.
@@ -49,10 +49,23 @@ Evaluation fails, before anything reaches the DC, unless:
 
 Users are created in `domain.usersOu` (by default `OU=Staff` under the base DN), and groups in `CN=Users` as global security groups.
 
+## Signing in with an email address
+
+A user's UPN is the name they sign in with: `<login>@<the realm in lower case>` unless you say otherwise. To have them sign in with their email address while the realm stays a subdomain, such as `AD.EXAMPLE.COM`, set `domain.upnSuffix`:
+
+```nix
+services.samba-dc.server.domain.upnSuffix = "example.com";
+```
+
+The reconciler then adds `example.com` to the forest's `uPNSuffixes` and gives every declared user the UPN `<login>@example.com`. With PKINIT, each certificate names that UPN. In authentik the username is the UPN too, and `kinit --enterprise alice@example.com` (Heimdal; `kinit -E` with MIT) gets a ticket by it. The login before the `@` is still the account's name: the POSIX login, `kinit alice`, and the part of the address that must match.
+
+The UPN is the login and the suffix, so it equals the user's address only when the address's local part is the login. The reconciler does not compare it with `mail`.
+
 ## What the reconciler changes
 
 - It creates missing users and groups, and the users' OU.
-- It sets the attributes that differ: `displayName`, `mail`, `uidNumber`, `gidNumber`, `loginShell`, `unixHomeDirectory`, `gecos` and the disabled flag on users, and `description` and `gidNumber` on groups.
+- It sets the attributes that differ: `displayName`, `mail`, `uidNumber`, `gidNumber`, `loginShell`, `unixHomeDirectory`, `gecos` and the disabled flag on users, `userPrincipalName` with `domain.upnSuffix`, and `description` and `gidNumber` on groups.
+- With `domain.upnSuffix`, it adds the suffix to the forest's `uPNSuffixes`, keeping any other.
 - It adds missing group members, and keeps each group's `memberUid` equal to the logins of its members.
 
 It **never deletes or removes**. A user taken out of the configuration stays in the directory, and so does a member taken out of a group. To lock someone out, set `disabled = true`; remove the account or membership by hand with `samba-tool` if you need it gone.

@@ -11,7 +11,7 @@ from collections.abc import Container
 from dataclasses import replace
 from typing import Any
 
-from samba_dc.config import Config, parse_config
+from samba_dc.config import Config, ConfigError, parse_config
 from samba_dc.model import (
     UF_ACCOUNTDISABLE,
     UF_NORMAL_ACCOUNT,
@@ -51,6 +51,7 @@ USER_FIELDS = {
     "mail": "mail",
     "uidNumber": "uid_number",
     "unixHomeDirectory": "unix_home",
+    "userPrincipalName": "upn",
 }
 
 
@@ -142,6 +143,8 @@ def apply_to_model(directory: Directory, cfg: Config, change: Change) -> None:
                 gid_number=new["gidNumber"],
                 login_shell=new["loginShell"],
                 unix_home=new["unixHomeDirectory"],
+                # newuser's own UPN, which a declared suffix then replaces.
+                upn=new.get("userPrincipalName", f"{change.name}@ad.example.com"),
             )
         elif change.kind == "group":
             directory.groups[change.name] = LiveGroup(
@@ -180,6 +183,8 @@ def apply_to_model(directory: Directory, cfg: Config, change: Change) -> None:
                 directory.groups[change.name] = replace(group, description=new)
             elif change.attribute == "gidNumber":
                 directory.groups[change.name] = replace(group, gid_number=new)
+    elif change.action == "add" and change.kind == "partitions":
+        directory.upn_suffixes = directory.upn_suffixes | frozenset(new)
     elif change.action == "add":
         group = directory.groups[change.name]
         added = frozenset(norm_dn(user_dn(directory, cfg, login)) for login in new)
@@ -565,6 +570,76 @@ class CertificateChangeTest(unittest.TestCase):
             if change.action == "create" and change.kind == "user":
                 self.assertNotIn("smartCardRequired", new_dict(change))
                 self.assertNotIn("altSecurityIdentities", new_dict(change))
+
+
+class UpnSuffixTest(unittest.TestCase):
+    def suffixed(self) -> Config:
+        data = declaration()
+        data["upnSuffix"] = "example.com"
+        return parse_config(data)
+
+    def test_without_a_suffix_no_upn_is_planned(self) -> None:
+        changes = plan(config(), Directory())
+        self.assertFalse([c for c in changes if c.kind == "partitions"])
+        for change in changes:
+            if change.action == "create" and change.kind == "user":
+                self.assertNotIn("userPrincipalName", new_dict(change))
+
+    def test_the_suffix_is_added_to_the_forest_before_any_user(self) -> None:
+        changes = plan(self.suffixed(), Directory())
+        kinds = [c.kind for c in changes]
+        self.assertEqual(kinds.index("partitions"), 1)
+        self.assertLess(kinds.index("partitions"), kinds.index("user"))
+        add = changes[1]
+        self.assertEqual(add.action, "add")
+        self.assertEqual(add.attribute, "uPNSuffixes")
+        self.assertEqual(add.dn, f"CN=Partitions,CN=Configuration,{BASE}")
+        self.assertEqual(add.new, ["example.com"])
+
+    def test_a_new_user_is_created_with_the_suffixed_upn(self) -> None:
+        creates = {
+            c.name: new_dict(c)
+            for c in plan(self.suffixed(), Directory())
+            if c.action == "create" and c.kind == "user"
+        }
+        self.assertEqual(creates["alice"]["userPrincipalName"], "alice@example.com")
+
+    def test_an_existing_user_gets_the_upn_as_a_set(self) -> None:
+        directory = Directory()
+        converge(directory, config())
+        self.assertEqual(directory.users["alice"].upn, "alice@ad.example.com")
+        changes = plan(self.suffixed(), directory)
+        sets = [
+            c
+            for c in changes
+            if c.action == "set" and c.attribute == "userPrincipalName"
+        ]
+        self.assertEqual(
+            sorted((c.name, c.old, c.new) for c in sets),
+            [
+                ("alice", "alice@ad.example.com", "alice@example.com"),
+                ("bob", "bob@ad.example.com", "bob@example.com"),
+                ("carol", "carol@ad.example.com", "carol@example.com"),
+            ],
+        )
+
+    def test_a_suffix_already_listed_is_not_added_again(self) -> None:
+        directory = Directory(upn_suffixes=frozenset({"example.com", "other.org"}))
+        changes = plan(self.suffixed(), directory)
+        self.assertFalse([c for c in changes if c.kind == "partitions"])
+
+    def test_a_second_plan_after_applying_is_empty(self) -> None:
+        cfg = self.suffixed()
+        directory = Directory()
+        converge(directory, cfg)
+        self.assertEqual(plan(cfg, directory), [])
+
+    def test_a_suffix_must_be_a_lower_case_dns_name(self) -> None:
+        for bad in ["Example.com", "example", "-x.com", "a b.com", "x.com."]:
+            data = declaration()
+            data["upnSuffix"] = bad
+            with self.assertRaisesRegex(ConfigError, "upnSuffix"):
+                parse_config(data)
 
 
 if __name__ == "__main__":
