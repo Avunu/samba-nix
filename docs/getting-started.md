@@ -14,10 +14,10 @@ This page takes a NixOS host to a running domain controller. It assumes a Linux 
 ## 1. Add the flake
 
 ```nix
-inputs.samba-nix.url = "github:Avunu/samba-nix";
+inputs.samba-nix.url = "github:Avunu/samba-nix/release";
 ```
 
-Once samba-nix has a release, follow `github:Avunu/samba-nix/release` instead: that branch moves only when a release is tagged.
+The `release` branch moves only when a release is tagged. Follow `github:Avunu/samba-nix` instead for unreleased changes on `main`.
 
 The module builds Samba from the host's own nixpkgs, overridden to Samba 4.25.3 with the DC features. samba-nix's CI builds and tests it against `nixos-unstable`.
 

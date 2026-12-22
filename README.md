@@ -4,9 +4,6 @@ A Samba Active Directory domain controller, declared as NixOS modules: the domai
 
 **Documentation:** [docs.avunu.net/samba-nix/](https://docs.avunu.net/samba-nix/). The same pages are in [`docs/`](docs/README.md), so they also read on GitHub.
 
-> [!IMPORTANT]
-> samba-nix has no release yet. The domain controller (`nixosModules.server`) works and is tested in NixOS VMs. The client module covers Kerberos with a smart card and the browser; it does not join a machine to the domain.
-
 ## What it provides
 
 -   **A domain controller**, `nixosModules.server`: Samba 4.25.3 with its internal DNS, provisioned once and bound to one address. Nothing in it names a node, so the state can move with its dataset.
@@ -21,7 +18,7 @@ A Samba Active Directory domain controller, declared as NixOS modules: the domai
 
 ```nix
 # flake inputs
-samba-nix.url = "github:Avunu/samba-nix";
+samba-nix.url = "github:Avunu/samba-nix/release";
 
 # the DC host's configuration; secrets are files outside the Nix store
 imports = [ inputs.samba-nix.nixosModules.server ];
