@@ -4,13 +4,10 @@ description: A Samba Active Directory domain controller declared as NixOS module
 nav_title: Overview
 order: 0
 tags: [samba, active-directory, nixos, overview]
-updated: 2026-12-16
+updated: 2026-12-21
 ---
 
 samba-nix runs a Samba Active Directory domain controller (DC) on NixOS. The domain, its TLS certificate, its password policy and its staff accounts and groups are declared in the NixOS configuration, and systemd units make the running DC match them. It is built on [nix-devops](https://github.com/Avunu/nix-devops), like [frappe-nix](https://docs.avunu.net/frappe-nix/) and [odoo-nix](https://docs.avunu.net/odoo-nix/).
-
-> [!IMPORTANT]
-> samba-nix has no release yet. The domain controller works and is tested in NixOS VMs. `nixosModules.client` covers Kerberos with a smart card, the browser, and joining a machine to the domain with SSSD and card sign-in at the console.
 
 ## What runs
 
