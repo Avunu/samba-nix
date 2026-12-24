@@ -23,12 +23,18 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   };
 
+  # Nix takes a nixConfig only from the flake it is run on, never from an input's, so this names
+  # nix-devops's cache too, which this repository builds on. Both are public.
   nixConfig = {
     extra-substituters = [
+      "https://cache.avunu.io/samba-nix"
+      "https://cache.avunu.io/nix-devops"
       "https://devenv.cachix.org"
       "https://nix-community.cachix.org"
     ];
     extra-trusted-public-keys = [
+      "samba-nix-1:YjkBkLKgO+vtUUNbSpvQrshTsV4+TpTC0PuFQX2xgOU="
+      "nix-devops-1:yB/UIHsKLQXLTkDUo+pIbsDj1R9gpKsjqVpR7ZHu1gE="
       "devenv.cachix.org-1:w1cLUi8dv3hnoSPGAuibQv+f9TZLr6cv/Hm9XgU50cw="
       "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
     ];
