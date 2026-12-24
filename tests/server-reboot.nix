@@ -22,6 +22,12 @@ checks.nixosTest "server-reboot" {
         uidNumber = 10001;
       };
     };
+    # One DC and nothing beside it, so less than server-pair gives: CI starts every VM test at
+    # once.
+    virtualisation = {
+      cores = lib.mkForce 2;
+      memorySize = lib.mkForce 1536;
+    };
   };
   testScript = ''
     SOCKET = "/var/lib/samba/private/ldap_priv/ldapi"
