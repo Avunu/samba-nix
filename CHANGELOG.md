@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.4.0](https://github.com/Avunu/samba-nix/compare/v1.3.0...v1.4.0) (2026-12-24)
+
+
+### Features
+
+* a public binary cache at cache.avunu.io/samba-nix ([#26](https://github.com/Avunu/samba-nix/issues/26)) ([e284b60](https://github.com/Avunu/samba-nix/commit/e284b6034a374f187394bd928e986742d965e414))
+* declare users' phone extensions and numbers, and verify their email ([#28](https://github.com/Avunu/samba-nix/issues/28)) ([db55813](https://github.com/Avunu/samba-nix/commit/db55813c92223a4fd2eaa59b11c9212a04705694))
+
+
+### Bug Fixes
+
+* **server:** the setup step works after a reboot ([#27](https://github.com/Avunu/samba-nix/issues/27)) ([7b4b311](https://github.com/Avunu/samba-nix/commit/7b4b31160f71c0fd1aaeb147b983ab23ef1ea21f))
+
 ## [1.3.0](https://github.com/Avunu/samba-nix/compare/v1.2.0...v1.3.0) (2026-12-22)
 
 
