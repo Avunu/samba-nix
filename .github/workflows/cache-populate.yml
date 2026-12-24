@@ -1,0 +1,75 @@
+name: cache-populate
+
+# Fills this repository's binary cache (niks3, `samba-nix` on cache.avunu.io) on every push to
+# main and daily, so the cache's GC (a retention in days) never drops what is still used.
+#
+#   packages.x86_64-linux.*         Samba as this repository builds it, and the reconciler
+#   devShells.x86_64-linux.default  this repository's dev shell
+#
+# A push authenticates with the job's GitHub OIDC token (nix-devops's nix-cache action): no
+# secret writes, and the cache takes only this repository's main, on push, schedule and
+# workflow_dispatch. The cache is public: its URL is here and in flake.nix, whose nixConfig is
+# what check.yml and every user of this flake read it by.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: cache-populate
+  cancel-in-progress: true
+
+jobs:
+  populate:
+    if: github.repository == 'Avunu/samba-nix' && github.ref == 'refs/heads/main'
+    runs-on: ${{ fromJSON('["self-hosted","nixos"]') }}
+    timeout-minutes: 120
+    permissions:
+      contents: read # the checkout
+      id-token: write # the push: niks3 takes the job's OIDC token, no secret
+    steps:
+      # A self-hosted runner reuses $RUNNER_TEMP and the workspace, and an interrupted job leaves
+      # read-only files there (copies out of the Nix store) that the runner's cleanup and checkout
+      # cannot remove: clear $RUNNER_TEMP, keeping the runner's _* files, and make the workspace
+      # writable for checkout to clean.
+      - if: runner.environment != 'github-hosted'
+        name: Clear what an earlier job left in the runner's temp dir and workspace
+        working-directory: ${{ runner.temp }}
+        run: |
+          find "$RUNNER_TEMP" -mindepth 1 -maxdepth 1 ! -name '_*' ! -type l -exec chmod -R u+w {} +
+          find "$RUNNER_TEMP" -mindepth 1 -maxdepth 1 ! -name '_*' -exec rm -rf {} +
+          if [ -d "$GITHUB_WORKSPACE" ]; then
+            find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 ! -type l -exec chmod -R u+w {} +
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # With no inputs it only accepts flake.nix's nixConfig, which names the caches.
+      - uses: Avunu/nix-devops/.github/actions/nix-cache@6bb2372a63069a65a8d4319eb0ec56afa398afc8 # v1.22.0
+
+      - name: Build what the cache holds
+        shell: bash
+        run: |
+          set -euo pipefail
+          sys=x86_64-linux
+          out="$RUNNER_TEMP/out-paths"
+          mapfile -t packages < <(nix eval --raw ".#packages.$sys" \
+            --apply 'p: builtins.concatStringsSep "\n" (builtins.attrNames p)')
+          nix build --no-link --print-out-paths -L "${packages[@]/#/.#packages.$sys.}" > "$out"
+          nix print-dev-env -L --profile "$RUNNER_TEMP/shell" ".#devShells.$sys.default" > /dev/null
+          readlink -f "$RUNNER_TEMP/shell" >> "$out"
+          sort -u -o "$out" "$out"
+          echo "$(wc -l < "$out") paths"
+
+      - uses: Avunu/nix-devops/.github/actions/nix-cache@6bb2372a63069a65a8d4319eb0ec56afa398afc8 # v1.22.0
+        with:
+          push: ${{ runner.temp }}/out-paths
+          url: https://cache.avunu.io/samba-nix
+          audience: https://cache.avunu.io/samba-nix

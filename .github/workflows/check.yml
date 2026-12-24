@@ -96,6 +96,10 @@ jobs:
           # This isn't a FlakeHub flake; without this the action logs its own login failure.
           use-flakehub: false
 
+      # Reads the caches flake.nix's nixConfig names, this repository's (cache-populate.yml fills
+      # it) and nix-devops's: with no inputs the action only accepts that nixConfig.
+      - uses: Avunu/nix-devops/.github/actions/nix-cache@6bb2372a63069a65a8d4319eb0ec56afa398afc8 # v1.22.0
+
       # Three builds at a time. The ten VM tests at once ask for about 40 GB and 45 cores, and
       # the runner's host serves other repositories too: machines died or timed out under it.
       - name: nix flake check
