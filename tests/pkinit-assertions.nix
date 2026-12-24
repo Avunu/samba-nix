@@ -112,7 +112,7 @@ let
   unitChecks = [
     (lib.any (line: lib.hasPrefix "KRB5_CONFIG=" line) unit.Environment)
     (lib.isList unit.ExecStartPre)
-    (lib.length unit.ExecStartPre == 2)
+    (lib.length unit.ExecStartPre == 3)
     (lib.hasInfix "samba-dc-pkinit-check" (lib.last unit.ExecStartPre))
     (lib.hasSuffix "/run/secrets/crl.pem" (lib.last unit.ExecStartPre))
   ];
