@@ -308,13 +308,19 @@ let
 
     def connect_when_ready(cfg):
         """Wait for the privileged socket, then connect. The other ldapi socket appears
-        first and gives an anonymous session, so the wait is on this one."""
+        first and gives an anonymous session, so the wait is on this one.
+
+        A socket that exists is not yet a DC that serves: the last start's stays in the
+        state directory, and SamDB opens on it without an error. So the connection counts
+        once it has answered a search."""
         path = cfg["ldapiPath"]
         last = None
         for _ in range(WAIT_SECONDS):
             if os.path.exists(path) and stat.S_ISSOCK(os.stat(path).st_mode):
                 try:
-                    return connect(cfg)
+                    db = connect(cfg)
+                    db.search(base=cfg["baseDn"], scope=ldb.SCOPE_BASE, attrs=["dn"])
+                    return db
                 except ldb.LdbError as exc:
                     last = exc
             time.sleep(1)
@@ -715,6 +721,12 @@ let
     '';
   };
 
+  # The last start's LDAP sockets, which Samba leaves behind in the state directory. Without
+  # them, a socket that exists is this start's.
+  removeStaleSockets = pkgs.writeShellScript "samba-dc-remove-stale-sockets" ''
+    exec ${pkgs.coreutils}/bin/rm -f ${cfg.stateDir}/private/ldapi ${ldapiPath}
+  '';
+
   dryRunFlag = lib.optionalString cfg.reconcile.dryRun " --dry-run";
 
   # The reconciler waits for the privileged socket, then runs.
@@ -944,15 +956,11 @@ in
           ]
           ++ lib.optional cfg.pkinit.enable "KRB5_CONFIG=${pkinitKrb5Conf}";
           ExecStart = "${cfg.package}/sbin/samba --foreground --no-process-group -s ${smbConf}";
-          # With PKINIT off this is the single string it was before, so the unit is unchanged.
-          ExecStartPre =
-            if cfg.pkinit.enable then
-              [
-                "${tlsCheck}/bin/samba-dc-tls-check ${tlsDir}"
-                pkinitCheckCommand
-              ]
-            else
-              "${tlsCheck}/bin/samba-dc-tls-check ${tlsDir}";
+          ExecStartPre = [
+            "${removeStaleSockets}"
+            "${tlsCheck}/bin/samba-dc-tls-check ${tlsDir}"
+          ]
+          ++ lib.optional cfg.pkinit.enable pkinitCheckCommand;
           LimitNOFILE = 16384;
           Restart = "on-abnormal";
           RestartSec = 5;
