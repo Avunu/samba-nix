@@ -8,9 +8,8 @@ name: cache-populate
 #
 # A push authenticates with the job's GitHub OIDC token (nix-devops's nix-cache action): no
 # secret writes, and the cache takes only this repository's main, on push, schedule and
-# workflow_dispatch. The repository holds the secret NIX_CACHE_URL (the URL flake.nix names)
-# and the variables NIX_CACHE_AUDIENCE and NIX_CACHE_KEY; until NIX_CACHE_AUDIENCE is set the
-# job is skipped. check.yml reads the same cache.
+# workflow_dispatch. The cache is public: its URL is here and in flake.nix, whose nixConfig is
+# what check.yml and every user of this flake read it by.
 
 on:
   push:
@@ -27,7 +26,7 @@ concurrency:
 
 jobs:
   populate:
-    if: vars.NIX_CACHE_AUDIENCE != '' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Avunu/samba-nix' && github.ref == 'refs/heads/main'
     runs-on: ${{ fromJSON('["self-hosted","nixos"]') }}
     timeout-minutes: 120
     permissions:
@@ -52,10 +51,8 @@ jobs:
         with:
           persist-credentials: false
 
+      # With no inputs it only accepts flake.nix's nixConfig, which names the caches.
       - uses: Avunu/nix-devops/.github/actions/nix-cache@6bb2372a63069a65a8d4319eb0ec56afa398afc8 # v1.22.0
-        with:
-          substituters: ${{ secrets.NIX_CACHE_URL }}
-          public-keys: ${{ vars.NIX_CACHE_KEY }}
 
       - name: Build what the cache holds
         shell: bash
@@ -74,5 +71,5 @@ jobs:
       - uses: Avunu/nix-devops/.github/actions/nix-cache@6bb2372a63069a65a8d4319eb0ec56afa398afc8 # v1.22.0
         with:
           push: ${{ runner.temp }}/out-paths
-          url: ${{ secrets.NIX_CACHE_URL }}
-          audience: ${{ vars.NIX_CACHE_AUDIENCE }}
+          url: https://cache.avunu.io/samba-nix
+          audience: https://cache.avunu.io/samba-nix

@@ -96,13 +96,9 @@ jobs:
           # This isn't a FlakeHub flake; without this the action logs its own login failure.
           use-flakehub: false
 
-      # This repository's cache, which cache-populate.yml fills. A fork's or Dependabot's pull
-      # request has no NIX_CACHE_URL, and reads the same cache through flake.nix's nixConfig.
-      - if: vars.NIX_CACHE_AUDIENCE != ''
-        uses: Avunu/nix-devops/.github/actions/nix-cache@6bb2372a63069a65a8d4319eb0ec56afa398afc8 # v1.22.0
-        with:
-          substituters: ${{ secrets.NIX_CACHE_URL }}
-          public-keys: ${{ vars.NIX_CACHE_KEY }}
+      # Reads the caches flake.nix's nixConfig names, this repository's (cache-populate.yml fills
+      # it) and nix-devops's: with no inputs the action only accepts that nixConfig.
+      - uses: Avunu/nix-devops/.github/actions/nix-cache@6bb2372a63069a65a8d4319eb0ec56afa398afc8 # v1.22.0
 
       - name: nix flake check
         shell: bash # -o pipefail, through the tee
