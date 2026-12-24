@@ -53,6 +53,6 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org/), as 
 - the Nix lint (nixfmt-rs, statix, deadnix), the shared config and nix-devops's convention checks (CI pins, Dependabot, check names), and that attribute sets are in alphabetical order;
 - the workflow lint (actionlint and zizmor) and a gitleaks scan of the tree;
 - `ty` and the reconciler's unit tests;
-- on Linux, `samba-build` (the built Samba's binaries, services and Python bindings, without a VM), `no-secrets` (no password reaches a file the module renders), the PKINIT and authentik evaluation checks, and the NixOS VM tests against a live DC: `server-vm`, `reconciler`, `server-pkinit`, `server-authentik` (with authentik from authentik-nix, served by the nix-community cache), `client-smartcard`, `client-join` and `client-ssh`.
+- on Linux, `samba-build` (the built Samba's binaries, services and Python bindings, without a VM), `no-secrets` (no password reaches a file the module renders), the PKINIT and authentik evaluation checks, and the NixOS VM tests against a live DC: `server-vm`, `server-reboot` (setup on the state of an earlier start), `reconciler`, `server-pkinit`, `server-authentik` (with authentik from authentik-nix, served by the nix-community cache), `client-smartcard`, `client-join` and `client-ssh`.
 
 Pull requests need `lint`, `flake` and `pr-policy` to pass. Dependabot bumps `flake.lock` and the hooks weekly, and those pull requests merge on green; GitHub Actions bumps wait for a person.

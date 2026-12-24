@@ -167,6 +167,8 @@
           server-log = import ./tests/server-log.nix { inherit pkgs checks; };
           # PKINIT with smart-card users: sign-ins, refusals, revocation and the start check.
           server-pkinit = import ./tests/server-pkinit.nix { inherit pkgs checks; };
+          # Configure and the reconciler on the state of an earlier start.
+          server-reboot = import ./tests/server-reboot.nix { inherit pkgs checks; };
           server-vm = import ./tests/server-vm.nix { inherit pkgs checks; };
           # Samba's Python bindings come from the Samba build, which is Linux only.
           ty = import ./tests/ty.nix { inherit pkgs checks; };
