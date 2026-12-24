@@ -96,9 +96,11 @@ jobs:
           # This isn't a FlakeHub flake; without this the action logs its own login failure.
           use-flakehub: false
 
+      # Three builds at a time. The ten VM tests at once ask for about 40 GB and 45 cores, and
+      # the runner's host serves other repositories too: machines died or timed out under it.
       - name: nix flake check
         shell: bash # -o pipefail, through the tee
-        run: nix flake check -L 2>&1 | tee "$RUNNER_TEMP/nix.log"
+        run: nix flake check -L --max-jobs 3 2>&1 | tee "$RUNNER_TEMP/nix.log"
 
       - if: failure()
         uses: Avunu/nix-devops/.github/actions/nix-failures@f58f8f6c5bd0d916f66ae8df8eb292477edd2f68 # v1.13.0
