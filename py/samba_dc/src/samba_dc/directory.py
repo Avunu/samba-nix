@@ -50,6 +50,8 @@ USER_ATTRIBUTES = [
     "loginShell",
     "unixHomeDirectory",
     "gecos",
+    "ipPhone",
+    "telephoneNumber",
     "userPrincipalName",
     "userAccountControl",
     "altSecurityIdentities",
@@ -115,6 +117,8 @@ def read_directory(db: SamDB, base_dn: str) -> Directory:
             login_shell=_value(msg, "loginShell"),
             unix_home=_value(msg, "unixHomeDirectory"),
             gecos=_value(msg, "gecos"),
+            ip_phone=_value(msg, "ipPhone"),
+            telephone_number=_value(msg, "telephoneNumber"),
             upn=_value(msg, "userPrincipalName"),
             alt_security_identities=tuple(
                 sorted(_values(msg, "altSecurityIdentities"))
@@ -212,6 +216,9 @@ class Applier:
         )
         self._user_dns[change.name] = change.dn
         self._replace(change.dn, "displayName", _str_value(attrs["displayName"]))
+        for attribute in ("ipPhone", "telephoneNumber"):
+            if attribute in attrs:
+                self._replace(change.dn, attribute, _str_value(attrs[attribute]))
         # newuser gives the user <login>@<DNS domain>; a declared suffix replaces it.
         if "userPrincipalName" in attrs:
             self._replace(

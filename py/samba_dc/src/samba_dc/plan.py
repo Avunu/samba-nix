@@ -111,6 +111,11 @@ def _plan_user(
         "uidNumber": user.uid_number,
         "unixHomeDirectory": user.unix_home,
     }
+    # A number that is not declared is not looked at: one set by hand is kept.
+    if user.ip_phone is not None:
+        wanted["ipPhone"] = user.ip_phone
+    if user.telephone_number is not None:
+        wanted["telephoneNumber"] = user.telephone_number
     upn = config.upn(user.name)
     if upn is not None:
         wanted["userPrincipalName"] = upn
@@ -141,6 +146,10 @@ def _plan_user(
         "uidNumber": current.uid_number,
         "unixHomeDirectory": current.unix_home,
     }
+    if user.ip_phone is not None:
+        actual["ipPhone"] = current.ip_phone
+    if user.telephone_number is not None:
+        actual["telephoneNumber"] = current.telephone_number
     if upn is not None:
         actual["userPrincipalName"] = current.upn
     if certified:

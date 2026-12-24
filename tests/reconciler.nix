@@ -56,9 +56,11 @@ let
           "admins"
           "staff"
         ];
+        ipPhone = "101";
         loginShell = "/bin/bash";
         mail = "alice@example.com";
         name = "alice";
+        telephoneNumber = "+15555550101";
         uidNumber = 10001;
         unixHome = "/home/alice";
       }
@@ -129,8 +131,10 @@ let
           displayName = [ user.displayName ];
           gecos = [ user.displayName ];
           gidNumber = [ (toString user.gidNumber) ];
+          ipPhone = lib.optional (user ? ipPhone) user.ipPhone;
           loginShell = [ user.loginShell ];
           mail = [ user.mail ];
+          telephoneNumber = lib.optional (user ? telephoneNumber) user.telephoneNumber;
           uidNumber = [ (toString user.uidNumber) ];
           unixHomeDirectory = [ user.unixHome ];
         }
@@ -164,8 +168,10 @@ let
         "displayName",
         "gecos",
         "gidNumber",
+        "ipPhone",
         "loginShell",
         "mail",
+        "telephoneNumber",
         "uidNumber",
         "unixHomeDirectory",
         "userAccountControl",

@@ -45,6 +45,9 @@ let
   nameRegex = "[a-z]([a-z0-9._-]{0,18}[a-z0-9_-])?";
   validName = name: builtins.match nameRegex name != null;
   allUnique = values: lib.length values == lib.length (lib.unique values);
+  declaredNumbers =
+    attribute:
+    lib.filter (value: value != null) (map (user: user.${attribute}) (lib.attrValues cfg.users));
   users = lib.attrValues cfg.users;
   groups = lib.attrValues cfg.groups;
 
@@ -140,6 +143,8 @@ let
           // lib.optionalAttrs (user.certificateFile != null) {
             inherit (user) certificateFile;
           }
+          // lib.optionalAttrs (user.ipPhone != null) { inherit (user) ipPhone; }
+          // lib.optionalAttrs (user.telephoneNumber != null) { inherit (user) telephoneNumber; }
         ) cfg.users;
         usersOu = cfg.domain.usersOu;
       }
@@ -832,6 +837,14 @@ in
         message = "services.samba-dc.server.users.*.uidNumber must be unique";
       }
       {
+        assertion = allUnique (declaredNumbers "ipPhone");
+        message = "services.samba-dc.server.users.*.ipPhone must be unique";
+      }
+      {
+        assertion = allUnique (declaredNumbers "telephoneNumber");
+        message = "services.samba-dc.server.users.*.telephoneNumber must be unique";
+      }
+      {
         assertion = allUnique (map (group: group.gidNumber) groups);
         message = "services.samba-dc.server.groups.*.gidNumber must be unique";
       }
@@ -1378,6 +1391,11 @@ in
                 description = "The groups this user is in, by name.";
                 type = lib.types.listOf lib.types.str;
               };
+              ipPhone = lib.mkOption {
+                default = null;
+                description = "The user's extension on the organisation's telephone system, 2 to 10 digits. Unique. Null leaves the attribute as it is in the directory.";
+                type = lib.types.nullOr (lib.types.strMatching "[0-9]{2,10}");
+              };
               loginShell = lib.mkOption {
                 default = "/bin/bash";
                 description = "The POSIX login shell.";
@@ -1386,6 +1404,11 @@ in
               mail = lib.mkOption {
                 description = "The address used for the first sign-in and for resets. Required.";
                 type = lib.types.str;
+              };
+              telephoneNumber = lib.mkOption {
+                default = null;
+                description = "The user's public number in E.164, such as +15555550123. Unique. Null leaves the attribute as it is in the directory.";
+                type = lib.types.nullOr (lib.types.strMatching "\\+[1-9][0-9]{6,14}");
               };
               uidNumber = lib.mkOption {
                 description = "The POSIX user id, from 10000 and unique.";

@@ -423,6 +423,8 @@ checks.nixosTest "server-authentik" {
         ))
         assert info["preferred_username"] == "testuser@example.com", info
         assert info["email"] == "testuser@example.com", info
+        # From the directory, so it is verified: an application may match accounts by it.
+        assert info["email_verified"] is True, info
         assert "staff" in info["groups"], info
         # The secret is checked: a wrong one gets no token.
         client.fail(
