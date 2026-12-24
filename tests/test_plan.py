@@ -47,7 +47,9 @@ USER_FIELDS = {
     "displayName": "display_name",
     "gecos": "gecos",
     "gidNumber": "gid_number",
+    "ipPhone": "ip_phone",
     "loginShell": "login_shell",
+    "telephoneNumber": "telephone_number",
     "mail": "mail",
     "uidNumber": "uid_number",
     "unixHomeDirectory": "unix_home",
@@ -143,6 +145,8 @@ def apply_to_model(directory: Directory, cfg: Config, change: Change) -> None:
                 gid_number=new["gidNumber"],
                 login_shell=new["loginShell"],
                 unix_home=new["unixHomeDirectory"],
+                ip_phone=new.get("ipPhone"),
+                telephone_number=new.get("telephoneNumber"),
                 # newuser's own UPN, which a declared suffix then replaces.
                 upn=new.get("userPrincipalName", f"{change.name}@ad.example.com"),
             )
@@ -210,6 +214,28 @@ class NormDnTest(unittest.TestCase):
         self.assertEqual(
             norm_dn("CN=Alice, OU=Staff ,DC=ad"), "cn=alice,ou=staff,dc=ad"
         )
+
+
+class PhoneTest(unittest.TestCase):
+    def test_declared_numbers_are_written_and_changed(self) -> None:
+        data = declaration()
+        data["users"][0] |= {"ipPhone": "101", "telephoneNumber": "+15555550101"}
+        directory = Directory()
+        converge(directory, parse_config(data))
+        self.assertEqual(directory.users["alice"].ip_phone, "101")
+        self.assertEqual(directory.users["alice"].telephone_number, "+15555550101")
+        self.assertEqual(plan(parse_config(data), directory), [])
+        data["users"][0]["ipPhone"] = "102"
+        self.assertEqual(
+            shape(plan(parse_config(data), directory)),
+            [("set", "user", "alice", "ipPhone")],
+        )
+
+    def test_a_number_that_is_not_declared_is_kept(self) -> None:
+        directory = Directory()
+        converge(directory, config())
+        directory.users["bob"] = replace(directory.users["bob"], ip_phone="999")
+        self.assertEqual(plan(config(), directory), [])
 
 
 class EmptyDirectoryTest(unittest.TestCase):

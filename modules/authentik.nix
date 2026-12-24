@@ -16,7 +16,7 @@
 #   - an OpenID Connect provider and application for each of oidcApplications, which apps sign
 #     their users in through. The client id is the application's name, and the scopes are openid,
 #     email, profile (which carries the user's groups) and offline_access (unless offlineAccess
-#     is off). An expression policy bound to each application lets in the members of its
+#     is off). The email scope says a synced user's address is verified. An expression policy bound to each application lets in the members of its
 #     allowGroups, or everyone when it names none.
 #
 # The secrets reach authentik through systemd's LoadCredential, never through the store: the
@@ -93,9 +93,29 @@ let
   oidcCredential = id: "samba-dc-oidc-${id}";
   confidentialApps = lib.filterAttrs (_: app: app.secretFile != null) cfg.oidcApplications;
 
+  # authentik's own email scope says every address is unverified, and an application that takes
+  # that at its word (Vaultwarden) refuses the sign-in. A user the LDAP source synced has the
+  # address the directory declares, which the user cannot change; any other is still unverified.
+  emailMappingEntry = lib.optionalString (cfg.oidcApplications != { }) ''
+    - model: authentik_providers_oauth2.scopemapping
+      id: oidc-email
+      identifiers:
+        name: "nixos-samba-dc: email, verified for a directory user"
+      attrs:
+        scope_name: email
+        description: Email address
+        expression: |
+          return {
+              "email": request.user.email,
+              "email_verified": bool(request.user.email) and "ldap_uniq" in request.user.attributes,
+          }
+  '';
   scopeMapping =
     scope:
-    "!Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-${scope}]]";
+    if scope == "email" then
+      "!KeyOf oidc-email"
+    else
+      "!Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-${scope}]]";
 
   # authentik refuses a grant type the provider does not list, and lists none by default. Built
   # from lines with their indentation spelled out: the YAML nests by it.
@@ -260,6 +280,7 @@ let
               value = value[0] if value else 0
           return {"is_active": not (int(value or 0) & 2)}
     ${lib.removeSuffix "\n" upnMappingEntries}
+    ${lib.removeSuffix "\n" emailMappingEntry}
 
     - model: authentik_sources_ldap.ldapsource
       id: ldap

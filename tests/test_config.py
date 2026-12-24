@@ -120,6 +120,14 @@ class InvalidConfigTest(unittest.TestCase):
             parse_config(data)
         self.assertIn(fragment, str(raised.exception))
 
+    def test_numbers_are_an_extension_and_e164(self) -> None:
+        data = declaration()
+        data["users"][0]["ipPhone"] = "+1"
+        self.assertRejected(data, "users[0].ipPhone is not valid")
+        data = declaration()
+        data["users"][0]["telephoneNumber"] = "555 0101"
+        self.assertRejected(data, "users[0].telephoneNumber is not valid")
+
     def test_schema_must_be_one(self) -> None:
         data = declaration()
         data["schema"] = 2

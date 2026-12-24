@@ -47,6 +47,8 @@ Evaluation fails, before anything reaches the DC, unless:
 
 `mail`, `uidNumber` and `gidNumber` are required. `displayName` defaults to the login, `loginShell` to `/bin/bash` and `unixHome` to `/home/<login>`. See [Options](options.md#users) for every field.
 
+`ipPhone` is a user's extension and `telephoneNumber` their public number in E.164, for a telephone system and an address book that read the directory. Both are optional, and no two users may have the same one.
+
 Users are created in `domain.usersOu` (by default `OU=Staff` under the base DN), and groups in `CN=Users` as global security groups.
 
 ## Signing in with an email address
@@ -64,7 +66,7 @@ The UPN is the login and the suffix, so it equals the user's address only when t
 ## What the reconciler changes
 
 - It creates missing users and groups, and the users' OU.
-- It sets the attributes that differ: `displayName`, `mail`, `uidNumber`, `gidNumber`, `loginShell`, `unixHomeDirectory`, `gecos` and the disabled flag on users, `userPrincipalName` with `domain.upnSuffix`, and `description` and `gidNumber` on groups.
+- It sets the attributes that differ: `displayName`, `mail`, `uidNumber`, `gidNumber`, `loginShell`, `unixHomeDirectory`, `gecos` and the disabled flag on users, `ipPhone` and `telephoneNumber` on a user who declares them, `userPrincipalName` with `domain.upnSuffix`, and `description` and `gidNumber` on groups.
 - With `domain.upnSuffix`, it adds the suffix to the forest's `uPNSuffixes`, keeping any other.
 - It adds missing group members, and keeps each group's `memberUid` equal to the logins of its members.
 

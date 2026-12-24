@@ -105,6 +105,8 @@ The start check (`samba-dc-pkinit-check`, run before the DC starts) refuses a mi
 | `displayName` | the login | The display name, also written to `gecos`. |
 | `loginShell` | `"/bin/bash"` | The POSIX login shell. |
 | `unixHome` | `"/home/<login>"` | The POSIX home directory. |
+| `ipPhone` | `null` | The user's extension on the organisation's telephone system, 2 to 10 digits, unique. `null` leaves the attribute as it is in the directory. |
+| `telephoneNumber` | `null` | The user's public number in E.164, such as `+15555550123`, unique. `null` leaves the attribute as it is in the directory. |
 | `certificateFile` | `null` | The user's smart-card certificate: a PEM file outside the Nix store, read by the reconciler on each run. Its UPN must be `<login>@<realm>`, or `<login>@<domain.upnSuffix>` with a suffix, and it needs the clientAuth and smart-card logon extended key usages and an RSA key of 2048 bits or more. Required when `pkinit.enable` is on; must be `null` when it is off. |
 | `disabled` | `false` | Disable the account. |
 

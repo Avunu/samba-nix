@@ -21,7 +21,7 @@ One JSON object per change goes to stdout, with the keys `action`, `applied`, `a
 - Creates the users' OU if it is missing.
 - Creates missing groups in `CN=Users` under the base DN, and users in `usersOu`.
 - Writes only the attributes that differ: `displayName`, `mail`, `uidNumber`, `gidNumber`,
-  `loginShell`, `unixHomeDirectory`, `gecos` (the display name), `disabled`, and the group's
+  `loginShell`, `unixHomeDirectory`, `gecos` (the display name), `ipPhone` and `telephoneNumber` where declared, `disabled`, and the group's
   `description` and `gidNumber`.
 - Adds missing group members (`member`), and sets `memberUid` to the sorted logins of the
   members who are users.

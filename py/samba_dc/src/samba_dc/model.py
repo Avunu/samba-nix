@@ -35,6 +35,9 @@ class LiveUser:
     login_shell: str | None = None
     unix_home: str | None = None
     gecos: str | None = None
+    # Written only for a user who declares them.
+    ip_phone: str | None = None
+    telephone_number: str | None = None
     # userPrincipalName. The reconciler writes it only when a UPN suffix is declared.
     upn: str | None = None
     # The X509 mappings in altSecurityIdentities. Only the reconciler writes them.

@@ -34,6 +34,10 @@ REALM_PATTERN = re.compile(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*")
 UPN_SUFFIX_PATTERN = re.compile(
     r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+"
 )
+# An extension: what is dialled inside the organisation.
+EXTENSION_PATTERN = re.compile(r"[0-9]{2,10}")
+# A public number in E.164: a plus sign, the country code, at most 15 digits in all.
+E164_PATTERN = re.compile(r"\+[1-9][0-9]{6,14}")
 # An absolute path with no comma and no whitespace (the FILE: keystore splits on commas).
 PATH_PATTERN = re.compile(r"/[^,\s]+")
 
@@ -61,8 +65,9 @@ USER_FIELDS = frozenset(
         "disabled",
     }
 )
-# Present only for a user with a smart-card certificate (required when pkinit is on).
-USER_OPTIONAL = frozenset({"certificateFile"})
+# certificateFile is present only for a user with a smart-card certificate (required when pkinit
+# is on), and the two numbers only for a user who has them.
+USER_OPTIONAL = frozenset({"certificateFile", "ipPhone", "telephoneNumber"})
 
 
 class ConfigError(ValueError):
@@ -91,7 +96,8 @@ class Pkinit:
 @dataclass(frozen=True)
 class User:
     """A user in usersOu. `groups` are the group names this user declares. `certificate_file`
-    is the user's smart-card certificate, read by the reconciler on each run."""
+    is the user's smart-card certificate, read by the reconciler on each run. `ip_phone` (an
+    extension) and `telephone_number` (E.164) are None when not declared, and then not written."""
 
     name: str
     display_name: str
@@ -103,6 +109,8 @@ class User:
     groups: tuple[str, ...]
     disabled: bool
     certificate_file: str | None = None
+    ip_phone: str | None = None
+    telephone_number: str | None = None
 
 
 @dataclass(frozen=True)
@@ -259,6 +267,14 @@ def _user(value: object, where: str) -> User:
         certificate_file = _text(
             obj["certificateFile"], f"{where}.certificateFile", pattern=PATH_PATTERN
         )
+    ip_phone = None
+    if "ipPhone" in obj:
+        ip_phone = _text(obj["ipPhone"], f"{where}.ipPhone", pattern=EXTENSION_PATTERN)
+    telephone_number = None
+    if "telephoneNumber" in obj:
+        telephone_number = _text(
+            obj["telephoneNumber"], f"{where}.telephoneNumber", pattern=E164_PATTERN
+        )
     return User(
         name=name,
         display_name=_text(obj["displayName"], f"{where}.displayName"),
@@ -272,6 +288,8 @@ def _user(value: object, where: str) -> User:
         groups=tuple(sorted(_names(obj["groups"], f"{where}.groups"))),
         disabled=_boolean(obj["disabled"], f"{where}.disabled"),
         certificate_file=certificate_file,
+        ip_phone=ip_phone,
+        telephone_number=telephone_number,
     )
 
 
