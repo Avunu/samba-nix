@@ -77,6 +77,16 @@ A user's first sign-in is over Kerberos from a domain machine. They then add a p
 
 Changes made to these objects in authentik's admin interface are overwritten when the blueprint is next applied. Set `services.samba-dc.authentik.setDefaultFlow = false` to keep your own brand flow.
 
+### The base URL
+
+authentik 2026.11 and later do not start without a base URL, the address users reach authentik at. The module sets `services.authentik.settings.web.base_url` to `https://<hostName>`. If authentik is served at another address, such as on another port, set it:
+
+```nix
+services.authentik.settings.web.base_url = "https://auth.example.com:8443";
+```
+
+authentik takes this value only while its own Base URL is empty. After that, change it under System > Settings in the admin interface. When upgrading from 2026.8, check it there.
+
 ### The LDAPS connection
 
 authentik's LDAP source connects to `ldaps://<hostIp>`. By default it does not check the DC's certificate. The connection never leaves this host's own address, but it is unauthenticated. To check the certificate, set `services.samba-dc.authentik.ldap.caFile` to the CA that signs it, and `ldap.uri` to a DNS name the certificate carries. The check does not match IP addresses, and the module refuses an address with `caFile` set:
@@ -252,4 +262,4 @@ services.samba-dc.client.ssh.client.delegate = true;        # on the laptop
 - Not tested: a passkey sign-in, which needs a browser and an authenticator; a physical card and `pcscd`; a real browser's Negotiate; a graphical greeter's or a lock screen's screen; Tailscale itself (the test's "tailnet" name is a hosts entry). The console and greetd's protocol are tested.
 - With polkit on, `pcscd` lets only active sessions reach the reader, and SSSD reads the card before the session exists. The client module adds a polkit rule that lets any local process reach the reader; the card still needs its PIN. It is not tested, because SoftHSM stands in for the card.
 - Not built: signing in with the card and no user name (the display manager picks the user from the card), and sign-in while the DC is unreachable (`cache_credentials` is off, so the KDC checks the card at every sign-in).
-- authentik's Kerberos source is marked preview upstream. The blueprint is written for the authentik version authentik-nix pins (2026.8 when this was written).
+- authentik's Kerberos source is marked preview upstream. The blueprint is written for the authentik version authentik-nix pins (2026.11 when this was written).
