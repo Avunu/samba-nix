@@ -7,7 +7,7 @@
 #   - the DC exports a keytab for HTTP/auth.example.com, mode 0600 root, with AES keys only, and
 #     the SPN sits on svc-authentik-http;
 #   - authentik applies the blueprint: both sources, the sign-in flow on the default brand, and
-#     the passkey stage on its identification stage;
+#     the passkey stage on its identification stage, and its base URL is https://<hostName>;
 #   - the LDAP source syncs testuser and the staff group, and syncs revokeduser (disabled in the
 #     declaration) as an inactive user. Administrator, which has no uidNumber, is not synced;
 #   - with domain.upnSuffix = "example.com", every synced username is the UPN (testuser@example.com);
@@ -272,8 +272,11 @@ checks.nixosTest "server-authentik" {
         setup = api("/stages/authenticator/webauthn/?name=samba-dc-passkey-setup")["results"][0]
         assert setup["resident_key_requirement"] == "required", setup
         assert setup["user_verification"] == "required", setup
-        blueprints = api("/managed/blueprints/?search=nixos-samba-dc")["results"]
-        assert blueprints and all(b["status"] == "successful" for b in blueprints), blueprints
+        # The status follows the objects: the task records it once it has applied them all.
+        api_ready("/managed/blueprints/?search=nixos-samba-dc", '.results | length > 0 and all(.status == "successful")')
+        # authentik does not start without one: the module's default filled it.
+        base_url = api("/admin/settings/")["base_url"]
+        assert base_url.rstrip("/") == "https://auth.example.com", base_url
 
     with subtest("the LDAP source syncs the declared users and groups"):
         api_ready("/core/users/?username=testuser@example.com", ".results | length == 1")
@@ -507,11 +510,14 @@ checks.nixosTest "server-authentik" {
     # saving the source starts. A refresh token issued before must then stop working.
     with subtest("a refresh token stops working once its user is disabled"):
         dc.succeed("samba-tool user disable outsider -H /var/lib/samba/private/sam.ldb")
-        dc.succeed(
+        # Saved again on each try: a sync requested while another runs is skipped.
+        dc.wait_until_succeeds(
             f"curl -sf -X PATCH -H 'Authorization: Bearer {TOKEN}' -H 'Content-Type: application/json' "
-            f"-d '{{\"enabled\": true}}' '{API}/sources/ldap/samba-dc-ldap/'"
+            f"-d '{{\"enabled\": true}}' '{API}/sources/ldap/samba-dc-ldap/' >/dev/null && sleep 5 && "
+            f"curl -sf -H 'Authorization: Bearer {TOKEN}' '{API}/core/users/?username=outsider@example.com' "
+            "| jq -e '.results[0].is_active == false'",
+            timeout=300,
         )
-        api_ready("/core/users/?username=outsider@example.com", ".results[0].is_active == false")
         assert not refresh("demo", "${oidcSecret}", outsider_tokens["refresh_token"]), (
             "authentik still refreshes the tokens of a deactivated user"
         )

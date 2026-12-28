@@ -153,6 +153,7 @@ let
     (lib.elem "samba-dc-bind-password:/run/secrets/authentik-bind" units.authentik-worker.serviceConfig.LoadCredential)
     (lib.elem "samba-dc-configure.service" units.authentik.after)
     (lib.elem "samba-dc-configure.service" units.authentik-worker.after)
+    (config.services.authentik.settings.web.base_url == "https://auth.example.com")
   ];
 
   # The authelia stub is removed: setting it fails an assertion that points to authentik.

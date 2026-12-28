@@ -517,7 +517,15 @@ in
       }
     ];
 
-    services.authentik.settings.blueprints_dir = "${blueprints}";
+    services.authentik.settings = {
+      blueprints_dir = "${blueprints}";
+      # authentik 2026.11 does not start without a base URL. It takes this one only while its
+      # own setting is empty, so one saved in System > Settings stays. hostName is null only when
+      # the DC module's assertion fails, which must be what the evaluation reports.
+      web.base_url = lib.mkIf (server.authentik.hostName != null) (
+        lib.mkDefault "https://${server.authentik.hostName}"
+      );
+    };
 
     systemd.services = {
       # The keytab exists once samba-dc-configure has run.
