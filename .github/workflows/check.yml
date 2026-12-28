@@ -46,7 +46,7 @@ jobs:
 
       # `prek run --all-files --show-diff-on-failure`: a hook that rewrites a file fails the
       # job, so what merges is what the hooks would have left.
-      - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
+      - uses: j178/prek-action@a823005f58e444f53aa44082571ac2cc45c38a87 # v3.1.3
 
   flake:
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted","nixos"]') }}
@@ -77,7 +77,7 @@ jobs:
         run: nix flake check -L --max-jobs 3 2>&1 | tee "$RUNNER_TEMP/nix.log"
 
       - if: failure()
-        uses: Avunu/nix-devops/.github/actions/nix-failures@7af5d1bff12ad92fb0063ff38b9e08d2d1317658 # v1.15.0
+        uses: Avunu/nix-devops/.github/actions/nix-failures@b5a5943a398f1a8282f847064a827c6078b34d34 # v1.17.1
         with:
           log: ${{ runner.temp }}/nix.log
           title: flake
@@ -103,6 +103,6 @@ jobs:
     permissions:
       pull-requests: write # the comment
     steps:
-      - uses: Avunu/nix-devops/.github/actions/check-report@7af5d1bff12ad92fb0063ff38b9e08d2d1317658 # v1.15.0
+      - uses: Avunu/nix-devops/.github/actions/check-report@b5a5943a398f1a8282f847064a827c6078b34d34 # v1.17.1
         with:
           needs: ${{ toJSON(needs) }}
