@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/Avunu/samba-nix/compare/v1.4.0...v1.5.0) (2026-12-28)
+
+
+### Features
+
+* authentik 2026.11.1, with its base URL set from authentik.hostName ([#35](https://github.com/Avunu/samba-nix/issues/35)) ([dff4e63](https://github.com/Avunu/samba-nix/commit/dff4e63f4936787c4ef13ebf6a884bf50e7dd4ce))
+
 ## [1.4.0](https://github.com/Avunu/samba-nix/compare/v1.3.0...v1.4.0) (2026-12-24)
 
 
