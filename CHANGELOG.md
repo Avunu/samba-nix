@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1](https://github.com/Avunu/samba-nix/compare/v1.5.0...v1.5.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** Bump the nix group with 2 updates ([#39](https://github.com/Avunu/samba-nix/issues/39)) ([fae6af4](https://github.com/Avunu/samba-nix/commit/fae6af48d089f08ce77f2b89b525b5a557aa4afc))
+
 ## [1.5.0](https://github.com/Avunu/samba-nix/compare/v1.4.0...v1.5.0) (2026-12-28)
 
 
