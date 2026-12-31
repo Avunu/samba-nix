@@ -519,6 +519,10 @@ in
 
     services.authentik.settings = {
       blueprints_dir = "${blueprints}";
+      # The worker watches this directory for certificates to import, and logs a critical error at
+      # every start when it is not there. authentik's own default is its container image's /certs.
+      # Nothing here uses it, so it is an empty one; authentik-nix's nginx.enableACME sets its own.
+      cert_discovery_dir = lib.mkDefault "${pkgs.emptyDirectory}";
       # authentik 2026.11 does not start without a base URL. It takes this one only while its
       # own setting is empty, so one saved in System > Settings stays. hostName is null only when
       # the DC module's assertion fails, which must be what the evaluation reports.
