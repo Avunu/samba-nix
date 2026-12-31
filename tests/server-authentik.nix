@@ -8,6 +8,7 @@
 #     the SPN sits on svc-authentik-http;
 #   - authentik applies the blueprint: both sources, the sign-in flow on the default brand, and
 #     the passkey stage on its identification stage, and its base URL is https://<hostName>;
+#   - authentik's worker logs no critical error as it starts;
 #   - the LDAP source syncs testuser and the staff group, and syncs revokeduser (disabled in the
 #     declaration) as an inactive user. Administrator, which has no uidNumber, is not synced;
 #   - with domain.upnSuffix = "example.com", every synced username is the UPN (testuser@example.com);
@@ -277,6 +278,12 @@ checks.nixosTest "server-authentik" {
         # authentik does not start without one: the module's default filled it.
         base_url = api("/admin/settings/")["base_url"]
         assert base_url.rstrip("/") == "https://auth.example.com", base_url
+
+    with subtest("the worker starts with no critical error"):
+        # It has booted: it applied the blueprint.
+        journal = dc.succeed("journalctl -u authentik-worker.service --no-pager -o cat")
+        critical = [line for line in journal.splitlines() if '"level": "critical"' in line]
+        assert not critical, critical
 
     with subtest("the LDAP source syncs the declared users and groups"):
         api_ready("/core/users/?username=testuser@example.com", ".results | length == 1")
