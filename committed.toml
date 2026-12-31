@@ -23,7 +23,7 @@ allowed_types = [
 ]
 # A scope is optional; when there is one it names a part of the product. This is the
 # one list for nix-devops repositories: every scope nix-devops's copy has, and the ones
-# samba-nix's own commits use (authelia, client, reconcile, samba, server, tls). The check
+# samba-nix's own commits use (authentik, client, reconcile, samba, server, tls). The check
 # compares this list as a set, not whole. `deps` is Dependabot's and `main` is
 # release-please's (`chore(main): release X.Y.Z`). committed compares the text between the
 # parentheses whole, so a commit that names two areas (`fix(nixos,runtime): ...`) needs
@@ -36,7 +36,7 @@ allowed_scopes = [
   "apps",
   "apps-report",
   "assets",
-  "authelia",
+  "authentik",
   "backup-fetch",
   "backups",
   "banner",
